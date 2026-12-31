@@ -69,6 +69,34 @@ console.table(sandboxExamples())
 
 `runSandbox({devices,rules,events,until,settings})` создаёт собственную симуляцию без транспорта. Правило содержит `name`, условия `when`, необязательные часы `hours`, задержку `hold` и изменения `then`. Сравнения поддерживают равенство, строго больше и строго меньше. Условия пересчитываются на входных событиях, срабатываниях таймеров и в конце опыта. Для проверки границы суток или перехода температуры задайте наблюдения в нужные моменты. Входное событие имеет приоритет при совпадении с таймером. Шесть рабочих сценариев приведены в [twinSandbox.ts](../src/twinSandbox.ts). Загрузка YAML и выполнение произвольных автоматизаций Home Assistant здесь не предусмотрены.
 
+## Привязки в Studio
+
+Откройте автономный `Studio.html` на доверенном устройстве. В свойствах выбранного предмета раскройте **Home Assistant**. Введите ID сущности целиком и нажмите **Привязать**. Для замены исправьте ID и нажмите **Обновить**. Кнопка **Отвязать** удаляет связь с выбранным предметом. Флажок **Свет в симуляции** меняет только виртуальную сцену.
+
+| Предмет | Тип в `DigitalTwin` | Пример ID сущности |
+| --- | --- | --- |
+| Светильник | `light` | `light.fixture` |
+| Телевизор | `tv` | `media_player.screen` |
+| Колонка | `speaker` | `media_player.audio` |
+| Вентилятор | `fan` | `fan.desk` или `switch.vent` |
+
+Studio проверяет формат ID, тип устройства и отсутствие повторов. В проекте может быть до 128 привязок. Редактор не подключается к Home Assistant и не проверяет наличие сущности. Не вводите адрес сервера и токен. Привязки существуют только в памяти вкладки, отдельно от автосохранения, JSON плана, HTML и истории правок.
+
+Нажмите **Скачать привязки** до перезагрузки страницы или смены проекта. Файл `LOFT5-bindings.private.json` содержит массив `bindings` с локальными ID, ID сущностей и `control: false`. Храните его отдельно от сцены. Удаление предмета сбрасывает его привязку. Отмена удаления возвращает только предмет. Загрузка проекта, даже с теми же ID, и переход через неё в истории сбрасывают все привязки.
+
+В доверенном процессе создайте `DigitalTwin` с ID из исходного плана и типами из таблицы. Из скачанного файла прочитайте только `bindings`, адрес задайте на хосте. В примере используется вымышленный сервер и уже созданный экземпляр `twin`.
+
+```js
+import { readFile } from 'node:fs/promises'
+import { createTwinBridge } from 'loft5/twin-bridge'
+
+const { bindings } = JSON.parse(await readFile(privatePath, 'utf8'))
+const bridge = createTwinBridge(twin, {
+  baseUrl: 'https://home.invalid',
+  bindings: bindings.map(({ id, entityId }) => ({ id, entityId, control: false })),
+})
+```
+
 ## Частный Node-адаптер
 
 [Адаптер](../bin/twin-bridge.mjs) использует [REST API Home Assistant](https://developers.home-assistant.io/docs/api/rest/). Он не открывает сетевых портов и не входит в прогулку HTML. Его следует создавать в доверенном процессе рядом с частным приложением. Авторизация владельца, отдельный канал от сервера к интерфейсу и проверка прав каждого пользователя относятся к этому приложению.
@@ -112,8 +140,8 @@ twin.simulate()
 
 ## Проверка без сети
 
-После компиляции выполните `node --test tests/twin.test.mjs tests/bridge.test.mjs`. Фиктивные ответы REST покрывают чтение, таймаут, остановку, отказы и проверку следующего снимка. Тесты не используют реальные устройства.
+После компиляции выполните `node --test tests/twin.test.mjs tests/bridge.test.mjs tests/studio-bindings.test.mjs`. Фиктивные ответы REST покрывают чтение, таймаут, остановку, отказы и проверку следующего снимка. После `npm run build:demo` запустите `node tools/bindings-check.mjs` для проверки Studio на широком и мобильном экранах в автономном Chromium. Тесты не используют реальные устройства.
 
 ## English summary
 
-Create a `DigitalTwin` with local device IDs and drive `step` in elapsed seconds from one application clock. Connect `interiorTwin` only to explicitly mapped scene objects. Use `seek` and `resume` for the current session, `reviewTwinHistory` for offline observations, and `runSandbox` for isolated declarative rules. The example uses simulated data. Keep private bindings out of HTML. The Node-only adapter reads individual Home Assistant entities only after explicit startup and opens no network listener. Control is opt-in per light and per session. A ticket must be individually confirmed and the adapter checks a new state snapshot. Actual installation, user authentication and real hardware acceptance are separate host responsibilities.
+Create a `DigitalTwin` with local device IDs and drive `step` in elapsed seconds from one application clock. Connect `interiorTwin` only to explicitly mapped scene objects. Use `seek` and `resume` for the current session, `reviewTwinHistory` for offline observations, and `runSandbox` for isolated declarative rules. The example uses simulated data. Studio can prepare read-only bindings for lamps, TVs, speakers and fans offline. Download the private JSON before reloading or changing projects. Keep it separate from the plan and HTML. The Node-only adapter reads individual Home Assistant entities only after explicit startup and opens no network listener. Control is opt-in per light and per session. A ticket must be individually confirmed and the adapter checks a new state snapshot. Actual installation, user authentication and real hardware acceptance are separate host responsibilities.

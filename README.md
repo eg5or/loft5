@@ -1,6 +1,8 @@
 # LOFT5
 
-[По-русски](README.ru.md) · Private 0.9.0 · Node.js 22.12+ · WebGL 2
+[По-русски](README.ru.md) · Private 1.0.0 Stable · Node.js 22.12+ · WebGL 2
+
+[Install, upgrade or roll back](docs/release-1.md) · [Engineering layers](docs/utilities.md) · [Agent comparison](docs/trial.md) · [Licenses](THIRD_PARTY.md)
 
 A first-person runtime for measured interiors. One compact JSON plan defines wall cuts, visible door panels, movement bounds and interactive furniture. Agents can inspect a single item, edit it and check the route without reading the whole engine.
 

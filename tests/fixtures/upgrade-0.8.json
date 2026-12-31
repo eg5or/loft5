@@ -1,0 +1,114 @@
+{
+  "plan": {
+    "id": "save-check",
+    "style": "residence",
+    "seed": 372,
+    "clutter": 0.26,
+    "version": 1,
+    "units": "m",
+    "height": 2.8,
+    "spawn": {
+      "at": [3.18, 4.59],
+      "yaw": -4,
+      "pitch": -13
+    },
+    "rooms": [
+      {
+        "id": "living",
+        "at": [0, 0],
+        "size": [6, 5],
+        "wall": "#e7d9be",
+        "floor": "#a37b58",
+        "floorType": "wood"
+      }
+    ],
+    "doors": [],
+    "objects": [
+      {
+        "id": "lamp",
+        "type": "lamp",
+        "asset": "light.floor",
+        "at": [4.77, 0.76],
+        "size": [0.52, 1.8, 0.52],
+        "on": true,
+        "color": "#ffcb83"
+      },
+      {
+        "id": "table",
+        "type": "table",
+        "asset": "table.travertine",
+        "at": [2.89, 2.43],
+        "size": [1.52, 0.46, 0.76],
+        "color": "#d4b28b"
+      }
+    ],
+    "props": [
+      {
+        "id": "mug",
+        "kind": "mug",
+        "at": [3.05, 2.58],
+        "size": [0.145, 0.116, 0.107],
+        "y": 0.46,
+        "color": "#b44226"
+      }
+    ]
+  },
+  "save": {
+    "version": 2,
+    "layout": {
+      "version": 1,
+      "id": "save-check",
+      "shapes": {
+        "lamp": "[\"lamp\",\"light.floor\",[0.52,1.8,0.52],0,false,true]",
+        "table": "[\"table\",\"table.travertine\",[1.52,0.46,0.76],0,false,false]",
+        "mug": "[\"mug\",[0.145,0.116,0.107],[3.05,2.58],0.46,350,5.55,[\"Breakable\",\"LiquidContainer\"],null,null,null]"
+      },
+      "origins": {
+        "lamp": [4.77, 0.76],
+        "table": [2.89, 2.43]
+      }
+    },
+    "devices": {
+      "version": 1,
+      "stations": {},
+      "things": {
+        "mug": {
+          "amount": 240,
+          "color": 5580569,
+          "water": false,
+          "sealed": false,
+          "lit": false,
+          "wax": 1,
+          "page": 0,
+          "powered": false,
+          "broken": false,
+          "cleared": false,
+          "shots": 0
+        }
+      },
+      "patches": []
+    },
+    "doors": {},
+    "lamps": {
+      "lamp": false
+    },
+    "drawers": {},
+    "furniture": [
+      {
+        "id": "lamp",
+        "at": [4.77, 0.76]
+      },
+      {
+        "id": "table",
+        "at": [2.89, 2.43]
+      }
+    ],
+    "props": [
+      {
+        "id": "mug",
+        "position": [2.81, 0.518, 2.58],
+        "rotation": [0, 0.6, 0, 0.8]
+      }
+    ]
+  }
+}

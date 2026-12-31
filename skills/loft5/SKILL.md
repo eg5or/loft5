@@ -8,7 +8,6 @@ Set LOFT5_HOME to the engine checkout. Use Node 22.12+ and run `npm ci` and `npm
 Choose one start.
 
 - For a room list with an approximate area use compose BRIEF.json NEW.json with examples/capture/brief-80.json as a reference. Check warnings, then audit NEW.json.
-
 - For a furnished example use `create scene.json residence` or `create scene.json atelier`. For a small studio use `create scene.json`.
 - For real measurements start with `capture --help` and the reconstruct guide. Confirm dimensions and keep estimates in separate notes.
 - For visual editing run `npm run build:demo` in the engine, open `demo-dist/Studio.html`, and import the plan or trace an image. Save the editable JSON before exporting a walk.
@@ -31,3 +30,5 @@ MCP supports a read-only `suggest_layout` with `room` and `role`. To apply one g
 Run `validate scene.json` then `inspect scene.json`. Request only the relevant room or object with `inspect scene.json ID` and one group with `catalog sofa` or `catalog plant`. For an existing scene use `walk scene.json > before.json` with a fresh output name. Apply `edit scene.json ID PATCH_JSON`, run `walk scene.json before.json > after.json` and inspect `ok`, `issues` and `comparison` before reading any inventory. Run `walk scene.json` for new plans. If MCP is bound to the project, prefer scene_info → inspect_item → edit_item with the current revision → snapshot.
 
 Resolve diagnostics and use `build scene.json walk.html` with a fresh filename. Preview binds to loopback. Keep photos, plans and reports private. CLI HTML includes metadata. Studio HTML removes custom IDs and book text but retains the layout and dimensions. Do not send space data to external tools unless authorised. Report measured results, remaining guesses and platform limits.
+
+Use the 1.x exports and CLI in the installed engine. See docs/release-1.md for upgrade and acceptance. Use a separate measured utility file with source and uncertainty. Studio device bindings are private read-only files. Never infer a home from a nearby project or connect to live devices merely to preview a scene.

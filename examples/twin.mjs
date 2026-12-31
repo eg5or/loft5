@@ -1,6 +1,7 @@
 import { mount } from '../src/runtime.ts'
 import { DigitalTwin, sandboxExamples } from '../src/twin.ts'
 import { interiorTwin } from '../src/interiorTwin.ts'
+import { readUtilities } from '../src/utilities.ts'
 import plan from './residence.json'
 const $ = (id) => document.getElementById(id)
 const labels = {
@@ -266,11 +267,152 @@ const zones = plan.rooms.map(({ id }, i) =>
     'rooms',
   ),
 )
+const routeStyles = {
+  electric: { name: 'Электрика', color: '#ab4b17', dash: 'none' },
+  water: { name: 'Вода', color: '#1e649d', dash: '.34 .2' },
+  ventilation: { name: 'Вентиляция', color: '#22684e', dash: '.04 .24' },
+}
+// Illustrations have no measurement metadata and cannot pass local import.
+const examples = [
+  {
+    kind: 'electric',
+    label: 'Щиток → кабинет',
+    height: 2.7,
+    points: [
+      [6.5, 7.9],
+      [6.5, 5.7],
+      [3.4, 5.7],
+      [3.4, 7.9],
+    ],
+  },
+  {
+    kind: 'water',
+    label: 'Стояк → мойка',
+    depth: 0.1,
+    points: [
+      [8.9, 6.3],
+      [7, 6.3],
+      [7, 0.4],
+      [5.2, 0.4],
+    ],
+  },
+  {
+    kind: 'ventilation',
+    label: 'Вытяжка → шахта',
+    height: 2.9,
+    points: [
+      [6.8, 0.8],
+      [7.4, 0.8],
+      [7.4, 5.9],
+      [10.5, 5.9],
+      [10.5, 6.6],
+    ],
+  },
+]
+const metres = (n) => String(n).replace('.', ',') + ' м'
+let routes = []
+let importGeneration = 0
+let routesChanged = true
+function showRoutes(next) {
+  importGeneration++
+  routesChanged = true
+  routes = next
+  const demo = routes === examples
+  $('clearRoutes').hidden = !routes.length
+  $('routeNotice').textContent = demo
+    ? 'Учебная схема. Все трассы и размеры вымышлены.'
+    : routes.length
+      ? 'Локальный обмер. Источник и погрешность указал автор файла.'
+      : 'Трассы скрыты. Откройте локальный файл обмера для Residence 01 или выберите учебную схему.'
+  $('routes').replaceChildren()
+  for (const r of routes) {
+    const { name, color } = routeStyles[r.kind]
+    const b = button(
+      '',
+      () => {
+        routesChanged = true
+        b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'))
+        refresh()
+      },
+      'routes',
+    )
+    b.className = 'switch'
+    b.setAttribute('aria-pressed', 'true')
+    const content = document.createElement('span')
+    const title = document.createElement('span')
+    title.className = 'route-type ' + r.kind
+    title.style.setProperty('--tone', color)
+    title.textContent = name
+    const detail = document.createElement('span')
+    detail.className = 'route-note'
+    detail.textContent =
+      (r.depth != null ? 'Глубина ' + metres(r.depth) : 'Высота ' + metres(r.height)) +
+      (demo ? ' · условно' : ' · ±' + metres(r.precision) + ' · ' + r.source)
+    content.append(title, ' · ' + r.label, detail)
+    b.append(content)
+  }
+  refresh()
+}
+$('exampleRoutes').onclick = () => showRoutes(examples)
+$('clearRoutes').onclick = () => showRoutes([])
+$('openRoutes').onclick = () => $('routeFile').click()
+$('routeFile').onchange = async (e) => {
+  const file = e.target.files[0]
+  e.target.value = ''
+  if (!file) return
+  showRoutes([])
+  if (file.size > 512 * 1024) return note('Размер файла превышает 512 КиБ.')
+  const current = importGeneration
+  try {
+    const source = await file.text()
+    // A newer selection or a clear action always wins a slow local file read.
+    if (current !== importGeneration) return
+    showRoutes(readUtilities(plan, JSON.parse(source)).routes)
+  } catch {
+    if (current !== importGeneration) return
+    note('Проверьте план, метры, координаты и данные обмера каждой трассы.')
+  }
+}
+function drawRoutes() {
+  let svg = ''
+  routes.forEach(({ kind, points }, i) => {
+    if ($('routes').children[i].getAttribute('aria-pressed') !== 'true') return
+    const { color, dash } = routeStyles[kind]
+    // Only validated numeric points and fixed styles enter SVG. Labels stay in text nodes.
+    const path = points.join(' ')
+    const [x, z] = points[0],
+      [u, v] = points.at(-1)
+    svg += `<g stroke="${color}" stroke-width=".12" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <polyline stroke="#fff" stroke-width=".22" points="${path}"/>
+      <polyline stroke-dasharray="${dash}" points="${path}"/>
+      <circle cx="${x}" cy="${z}" r=".15" stroke-width=".08" fill="#fff"/>
+      <circle cx="${u}" cy="${v}" r=".15" stroke="#fff" stroke-width=".06" fill="${color}"/>
+    </g>`
+  })
+  return svg
+}
+const drawn = new Map()
+function renderMap(id, svg) {
+  if (drawn.get(id) === svg) return
+  $(id).innerHTML = svg
+  drawn.set(id, svg)
+}
+const zoneRadius = new Map(devices.filter((d) => d.zone).map((d) => [d.room, d.zone.radius]))
 function map(p, large) {
   const field = $('layer').value
+  const utilities = large && field === 'utilities'
+  if (utilities && !routesChanged) return
+  if (large) routesChanged = !utilities
   let s = '<svg viewBox="-1.7 -.15 13.1 8.67">'
   plan.rooms.forEach(({ id, at: [x, z], size: [w, h] }, i) => {
-    const v = roomValue(id, field)
+    const radius = zoneRadius.get(id)
+    const coverage = field === 'coverage'
+    const v =
+      !large || utilities
+        ? undefined
+        : coverage
+          ? (100 * Math.PI * radius ** 2) / (w * h)
+          : roomValue(id, field)
     const hue =
       field === 'temperature'
         ? Math.max(14, 195 - (v - 18) * 33)
@@ -283,13 +425,16 @@ function map(p, large) {
               : 32
     const intensity =
       field === 'watts' ? v / 250 : field === 'co2' ? v / 1000 : field === 'presence' ? v : 0.55
-    const bg = large
-      ? v == null
-        ? '#d8d6cf'
-        : 'hsl(' + hue + ',39%,' + (86 - Math.min(intensity, 1) * 32) + '%)'
-      : id === p.id
-        ? '#ffd49e'
-        : '#fffc'
+    const bg =
+      utilities || (large && coverage)
+        ? '#fcfbf6'
+        : large
+          ? v == null
+            ? '#d8d6cf'
+            : 'hsl(' + hue + ',39%,' + (86 - Math.min(intensity, 1) * 32) + '%)'
+          : id === p.id
+            ? '#ffd49e'
+            : '#fffc'
     s +=
       '<rect x="' +
       (x + 0.035) +
@@ -302,17 +447,19 @@ function map(p, large) {
       '" fill="' +
       bg +
       '"/>'
+    if (utilities) return
     if (large) {
-      const value = fieldText(v, field)
-      zones[i].textContent = labels[id] + '　' + value
-      if (field === 'presence')
+      const value = coverage ? num(v) + '%' : fieldText(v, field)
+      const text = labels[id] + '　' + value + (coverage ? ' · R ≈ ' + metres(+radius.toFixed(2)) : '')
+      if (zones[i].textContent !== text) zones[i].textContent = text
+      if (field === 'presence' || coverage)
         s +=
           '<circle cx="' +
           (x + w / 2) +
           '" cy="' +
           (z + h / 2) +
           '" r="' +
-          Math.min(w, h) * 0.47 +
+          radius +
           '" fill="#38665033" stroke="#286350" stroke-width=".03" stroke-dasharray=".1 .12"/>'
       s +=
         '<text x="' +
@@ -326,6 +473,10 @@ function map(p, large) {
         '</text>'
     }
   })
+  if (utilities) {
+    renderMap('floor', s + drawRoutes() + '</svg>')
+    return
+  }
   const at = read('robot').at
   if (at) s += '<circle cx="' + at[0] + '" cy="' + at[1] + '" r=".18" fill="#47757a"/>'
   s +=
@@ -334,7 +485,7 @@ function map(p, large) {
     '" cy="' +
     app.world.position.z +
     '" r=".23" fill="#ca4c29" stroke="#fff" stroke-width=".06"/></svg>'
-  $(large ? 'floor' : 'map').innerHTML = s
+  renderMap(large ? 'floor' : 'map', s)
 }
 $('layer').onchange = () => refresh()
 function refresh() {
@@ -368,10 +519,20 @@ function refresh() {
   $('power').textContent = fieldText(watts(), 'watts')
   map(r, false)
   if (tab === 'layers') {
+    const layer = $('layer').value
+    $('rooms').hidden = layer === 'utilities'
+    $('routes').hidden = $('utilities').hidden = layer !== 'utilities'
     map(r, true)
-    $('legend').textContent = remote
-      ? 'Макет передаёт только состояние торшера. Прочерк означает отсутствие данных.'
-      : 'Расчётные данные. Оранжевая точка — вы, синяя — робот. Нажмите на комнату, чтобы перейти в неё.'
+    $('legend').textContent =
+      layer === 'utilities'
+        ? routes.length
+          ? 'Пустой кружок — начало, закрашенный — конец. Переключатели показывают и скрывают трассы.'
+          : ''
+        : layer === 'coverage'
+          ? 'Условный радиус датчика присутствия и доля площади комнаты внутри круга. Мебель и препятствия не учтены.'
+          : remote
+            ? 'Макет передаёт только состояние торшера. Прочерк означает отсутствие данных.'
+            : 'Расчётные данные. Оранжевая точка — вы, синяя — робот. Нажмите на комнату, чтобы перейти в неё.'
   }
   for (const i of document.querySelectorAll(
     '#controls input,#controls select,#controls button,#scenes button',
@@ -494,4 +655,5 @@ window.addEventListener('pagehide', (e) => {
     app.dispose()
   }
 })
+showRoutes([])
 go('controls')

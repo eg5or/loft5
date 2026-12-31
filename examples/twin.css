@@ -440,3 +440,44 @@ dialog::backdrop {
     padding: 0 12px 23px;
   }
 }
+#routeNotice {
+  margin: 0 0 10px;
+  color: var(--green);
+}
+#utilities .line {
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+#routes .switch {
+  font-size: 14px;
+}
+#routes .switch:after {
+  flex-shrink: 0;
+}
+#routes span {
+  overflow-wrap: anywhere;
+}
+#routes .route-note {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+#routes .route-type {
+  color: var(--tone);
+  font-weight: 600;
+}
+#routes .route-type:before {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 21px;
+  border-top: 3px solid;
+  margin-right: 7px;
+}
+#routes .water:before {
+  border-top-style: dashed;
+}
+#routes .ventilation:before {
+  border-top-style: dotted;
+}

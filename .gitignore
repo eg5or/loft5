@@ -13,3 +13,5 @@ local/
 
 local-plan.json
 walk.html
+/loft5-*.tgz
+*.private.json

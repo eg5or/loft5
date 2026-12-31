@@ -1,6 +1,6 @@
 {
   "name": "loft5",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "description": "First-person 3D spaces from compact floor plans, built for agents and browsers.",
   "type": "module",
   "private": true,
@@ -35,7 +35,9 @@
     "check:studio": "npm run build:demo && node tools/studio-check.mjs",
     "check": "npm test && tsc -p tsconfig.demo.json && npm run build:demo",
     "loft5": "node bin/loft5.mjs",
-    "check:twin": "npm run build:demo && node tools/twin-check.mjs"
+    "check:twin": "npm run build:demo && node tools/twin-check.mjs",
+    "check:package": "node tools/check-package.mjs",
+    "check:bindings": "npm run build:demo && node tools/bindings-check.mjs"
   },
   "engines": {
     "node": ">=22.12"
@@ -43,6 +45,7 @@
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.12.0",
     "@modelcontextprotocol/sdk": "1.32.3",
+    "@types/three": "0.186.0",
     "ktx2-encoder": "0.6.0",
     "meshoptimizer": "1.1.1",
     "playwright": "1.63.0",
@@ -50,7 +53,6 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/three": "0.186.0",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "vite": "^7.3.0"

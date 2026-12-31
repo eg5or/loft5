@@ -7,6 +7,7 @@ import { inside, footprint, overlap } from '../src/layout.ts'
 import { projectHistory, editItem, passages, problem } from '../src/edit.ts'
 import { sketch, rooms } from './studio-plan.mjs'
 import { volume, illustrations } from './studio-volume.mjs'
+import { bindingHint, bindingKind, studioBindings } from './studio-bindings.mjs'
 const $ = (id) => document.getElementById(id)
 const node = (tag, text = '') => {
   const n = document.createElement(tag)
@@ -41,6 +42,7 @@ const extra = [
   ['coffee', 'Кофемашина', 0.45, 1.2, 0.53],
   ['printer', '3D-принтер', 0.72, 1.25, 0.62],
   ['speaker', 'Колонка', 0.3, 0.68, 0.33],
+  ['fan', 'Вентилятор', 0.43, 0.88, 0.36],
 ]
 const specs = [
   ...catalog,
@@ -96,6 +98,8 @@ try {
     toast('Прежнюю сессию можно скачать в свойствах. Автосохранение приостановлено')
   } else toast('Сохранение недоступно. Скачайте проект в JSON')
 }
+const privateBindings = studioBindings(history)
+let bindingsOpen = false
 function save() {
   if (lockedSession) return failedSave('Сохраните копию в JSON')
   try {
@@ -143,9 +147,11 @@ function changed() {
     if (msg) toast(msg)
   }, 160)
 }
-function commit(label, fn, start) {
+function commit(label, fn, start, { newProject = false } = {}) {
   try {
     history.commit(label, fn, start)
+    privateBindings.edited(newProject)
+    if (newProject) bindingsOpen = false
     changed()
     return true
   } catch (e) {
@@ -326,6 +332,92 @@ function button(t, fn) {
   const b = node('button', t)
   b.onclick = fn
   return b
+}
+function bindingPanel(el, o) {
+  const kind = bindingKind(o)
+  if (!kind && !privateBindings.size) return
+  const panel = node('details'),
+    summary = node('summary', 'Home Assistant'),
+    count = node('span'),
+    body = node('div'),
+    status = node('p'),
+    input = node('input'),
+    apply = button('Привязать', submit),
+    unlink = button('Отвязать', () => {
+      privateBindings.remove(o.id)
+      update('Привязка удалена')
+    }),
+    clear = button('Удалить все привязки', () => {
+      if (!confirm('Удалить все привязки из памяти вкладки? Восстановить их через историю нельзя.')) return
+      privateBindings.clear()
+      if (kind) update('Все привязки удалены')
+      else panel.remove()
+    }),
+    downloadAll = button('Скачать привязки', () => {
+      download(JSON.stringify(privateBindings.snapshot(), null, 2), 'application/json', 'LOFT5-bindings.private.json')
+    })
+  panel.id = 'haBindings'
+  panel.open = bindingsOpen
+  panel.ontoggle = () => {
+    if (panel.isConnected) bindingsOpen = panel.open
+  }
+  summary.append(count)
+  body.append(node('b', 'Только чтение · без подключения'))
+  status.id = 'haStatus'
+  status.setAttribute('role', 'status')
+  if (kind) {
+    const label = node('label', 'ID сущности для «' + o.id + '»')
+    input.id = 'haEntity'
+    input.autocomplete = 'off'
+    input.autocapitalize = 'none'
+    input.spellcheck = false
+    input.setAttribute('autocorrect', 'off')
+    input.setAttribute('aria-describedby', status.id)
+    input.placeholder = bindingHint(kind)
+    input.onkeydown = (event) => {
+      if (event.key === 'Enter' && !event.isComposing && !apply.disabled) submit()
+    }
+    input.oninput = () => {
+      const dirty = input.value !== (privateBindings.get(o.id) ?? '')
+      input.removeAttribute('aria-invalid')
+      apply.disabled = !dirty || !input.value
+      downloadAll.disabled = dirty
+      status.textContent = dirty ? 'Примените изменение до смены предмета.' : ''
+    }
+    label.append(input)
+    body.append(label, row(apply, unlink), status)
+  } else body.append(node('p', 'Для изменения выберите привязанный предмет на плане.'))
+  body.append(
+    node('p', 'Привязки хранятся в этой вкладке до перезагрузки или смены проекта. В план и HTML они не попадут.'),
+    downloadAll,
+    clear,
+  )
+  function update(message) {
+    const value = privateBindings.get(o?.id)
+    count.textContent = privateBindings.size || ''
+    input.value = value ?? ''
+    input.removeAttribute('aria-invalid')
+    apply.textContent = value ? 'Обновить' : 'Привязать'
+    apply.disabled = true
+    unlink.hidden = !value
+    downloadAll.hidden = !privateBindings.size
+    downloadAll.disabled = false
+    clear.hidden = privateBindings.size <= (value ? 1 : 0)
+    status.textContent = message
+  }
+  function submit() {
+    try {
+      privateBindings.assign(o.id, input.value)
+      update('Привязка сохранена в памяти вкладки')
+    } catch (e) {
+      status.textContent = e.message
+      input.setAttribute('aria-invalid', 'true')
+      input.focus()
+    }
+  }
+  update('')
+  panel.append(summary, body)
+  el.append(panel)
 }
 const sets = [
   ['living', 'Гостиная'],
@@ -530,7 +622,7 @@ function props() {
         el.append(field('Плед', 'checkbox', !!o.blanket, (v) => patch('Плед', { blanket: v })))
     }
     if (o.type === 'lamp')
-      el.append(field('Свет включён', 'checkbox', o.on !== false, (v) => patch('Свет', { on: v })))
+      el.append(field('Свет в симуляции', 'checkbox', o.on !== false, (v) => patch('Свет', { on: v })))
     el.append(
       button('Удалить предмет', () =>
         commit('Удаление · ' + name(o), (p) => {
@@ -540,6 +632,7 @@ function props() {
       ),
     )
   }
+  bindingPanel(el, o)
   function roomPatch(k, v) {
     commit('Отделка · ' + title(r), (p) => (p.rooms.find((x) => x.id === r.id)[k] = v))
   }
@@ -575,7 +668,7 @@ function props() {
       ['rain', 'Дождь'],
       ['snow', 'Снег'],
     ]),
-    field('Привязки · 5 см', 'checkbox', binding, (v) => (binding = v)),
+    field('Сетка · 5 см', 'checkbox', binding, (v) => (binding = v)),
     sec('Шаблоны проектов'),
     row(
       button('Residence 01', () => replace(original)),
@@ -584,7 +677,7 @@ function props() {
   )
 }
 function go(i) {
-  history.go(i)
+  privateBindings.go(i)
   changed()
 }
 $('undo').onclick = () => go(history.index - 1)
@@ -598,6 +691,7 @@ function replace(data, start) {
         if (!['__proto__', 'constructor', 'prototype'].includes(k)) p[k] = v
     },
     start,
+    { newProject: true },
   )
   if (ok) {
     viewport.pan = [0, 0]

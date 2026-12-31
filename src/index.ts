@@ -19,3 +19,4 @@ export { preloadFinishes, decodeFinishes, type FinishPack } from './pack-finishe
 export { compose, type Brief } from './brief.js'
 export { inventory, instantiate, audit } from './assets.js'
 export * from './building.js'
+export * from './utilities.js'
