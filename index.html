@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#181818" />
+    <link rel="icon" href="data:," />
+    <title>LOFT5 · Walkthrough</title>
+    <link rel="stylesheet" href="/examples/demo.css" />
+  </head>
+  <body>
+    <main id="stage"></main>
+    <div id="hud">
+      <header>
+        <div class="brand">LOFT<span>5</span></div>
+        <nav class="plate">
+          <button id="apartment"></button>
+          <button id="studio"></button>
+        </nav>
+        <div class="actions">
+          <button class="plate" id="language"></button>
+          <button class="plate" id="reset">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 4v6h6M3 10a9 9 0 1 1 2.4 8.2" />
+            </svg>
+          </button>
+        </div>
+      </header>
+      <div id="reticle"></div>
+      <button id="action" class="plate" hidden></button>
+      <footer>
+        <div id="label">
+          <div id="counter"></div>
+          <h1 id="room"></h1>
+        </div>
+        <div id="keys"></div>
+        <canvas id="map" width="360" height="270" aria-hidden="true"></canvas>
+      </footer>
+      <div id="stick"><i></i></div>
+    </div>
+    <p id="error" role="alert" hidden></p>
+    <script type="module" src="/examples/demo.ts"></script>
+  </body>
+</html>

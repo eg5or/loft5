@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "units": "m",
+  "height": 3.4,
+  "spawn": { "at": [4.46, 4.78], "yaw": -17, "pitch": -8 },
+  "rooms": [
+    { "id": "studio", "at": [0, 0], "size": [6.8, 5.6], "wall": "#566776", "floor": "#584236" },
+    { "id": "library", "at": [-3.6, 0], "size": [3.6, 5.6], "wall": "#6d5947", "floor": "#594639" }
+  ],
+  "doors": [
+    { "id": "library-door", "between": ["studio", "library"], "at": [0, 2.36], "width": 1.4, "open": true }
+  ],
+  "objects": [
+    { "id": "editing", "type": "table", "at": [3.38, 1.21], "size": [2.57, 0.8, 0.88], "color": "#90492c" },
+    { "id": "softbox", "type": "lamp", "at": [1.59, 1.03], "size": [0.59, 1.93, 0.59], "on": true },
+    { "id": "turntable", "type": "box", "at": [5.83, 0.52], "size": [1.4, 0.82, 0.62], "color": "#83462f" },
+    { "id": "plant", "type": "box", "at": [0.71, 0.82], "size": [0.56, 0.52, 0.56], "color": "#986446" },
+    { "id": "couch", "type": "sofa", "at": [6, 3.24], "size": [2.53, 0.84, 0.98], "yaw": 90, "color": "#bf693f" },
+    { "id": "reference", "type": "shelf", "at": [0.35, 4.19], "size": [1.99, 2.22, 0.4], "yaw": 270, "color": "#885438" },
+    { "id": "stacks", "type": "shelf", "at": [-3.21, 2.7], "size": [3.94, 2.33, 0.43], "yaw": 270, "color": "#69432c" },
+    { "id": "reading", "type": "sofa", "at": [-1.77, 4.76], "size": [2.21, 0.95, 1.09], "yaw": 180, "color": "#494f47" },
+    { "id": "amber", "type": "lamp", "at": [-0.37, 4.77], "size": [0.43, 1.63, 0.43], "on": true },
+    { "id": "reading-table", "type": "table", "at": [-1.89, 3.16], "size": [1.33, 0.42, 0.74], "color": "#a36641" }
+  ]
+}

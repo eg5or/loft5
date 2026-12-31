@@ -1,0 +1,15 @@
+node_modules/
+dist/
+demo-dist/
+coverage/
+.env*
+.DS_Store
+*.pem
+*.key
+*.log
+*.tsbuildinfo
+local/
+*.local.*
+
+local-plan.json
+walk.html

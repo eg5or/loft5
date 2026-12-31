@@ -1,0 +1,44 @@
+{
+  "name": "loft5",
+  "version": "0.1.0-alpha.1",
+  "description": "First-person 3D spaces from compact floor plans, built for agents and browsers.",
+  "type": "module",
+  "private": true,
+  "files": [
+    "dist",
+    "bin",
+    "examples/*.json",
+    "skills",
+    "README.ru.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "loft5": "./bin/loft5.mjs"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc -p tsconfig.json && node tools/viewer.mjs",
+    "build:demo": "npm run build && vite build --outDir demo-dist && node tools/demo.mjs",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "check": "npm test && tsc -p tsconfig.demo.json && npm run build:demo",
+    "loft5": "node bin/loft5.mjs"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "three": "0.186.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.186.0",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3",
+    "vite": "^7.3.0"
+  },
+  "license": "UNLICENSED"
+}

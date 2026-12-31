@@ -1,0 +1,5 @@
+{
+  "extends":"./tsconfig.json",
+  "compilerOptions":{"module":"ESNext","moduleResolution":"bundler","resolveJsonModule":true,"rootDir":".","noEmit":true,"types":["vite/client"],"allowImportingTsExtensions":true},
+  "include":["examples/**/*.ts","src/**/*.ts"]
+}
