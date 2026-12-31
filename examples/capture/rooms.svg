@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600" viewBox="0 0 900 600">
+  <title>Three rooms, 100 pixels per metre</title>
+  <rect width="900" height="600" fill="white"/>
+  <g stroke="#191d22" fill="none" stroke-width="10" stroke-linecap="butt">
+    <path d="M50 250V50H180M340 50H850V550H50V400"/>
+    <path d="M450 50V140M450 240V550"/>
+    <path d="M450 300H610M710 300H850"/>
+  </g>
+  <g fill="#a18e7a" font-family="sans-serif" font-size="18" text-anchor="middle">
+    <text x="250" y="300">01</text>
+    <text x="650" y="175">02</text>
+    <text x="650" y="425">03</text>
+  </g>
+</svg>

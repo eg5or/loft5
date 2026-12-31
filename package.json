@@ -1,6 +1,6 @@
 {
   "name": "loft5",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "First-person 3D spaces from compact floor plans, built for agents and browsers.",
   "type": "module",
   "private": true,
@@ -9,7 +9,8 @@
     "bin",
     "examples/*.json",
     "skills",
-    "README.ru.md"
+    "README.ru.md",
+    "examples/capture"
   ],
   "exports": {
     ".": {

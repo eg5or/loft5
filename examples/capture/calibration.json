@@ -1,0 +1,13 @@
+{
+  "scaleX": [800, 8],
+  "scaleZ": [500, 5],
+  "height": 2.85,
+  "names": ["atrium", "study", "hall"],
+  "checks": [{ "a": [450, 300], "b": [850, 300], "meters": 4 }],
+  "objects": [
+    { "id": "window-lamp", "type": "lamp", "at": [0.85, 0.53], "size": [0.42, 1.65, 0.42], "on": true },
+    { "id": "seat", "type": "sofa", "at": [2.67, 0.68], "size": [1.87, 0.91, 1.02], "color": "#a86b40" },
+    { "id": "desk", "type": "table", "at": [6.45, 0.61], "size": [1.78, 0.77, 0.87] }
+  ],
+  "spawn": { "at": [2.48, 4.30], "yaw": -8, "pitch": -10 }
+}

@@ -8,6 +8,7 @@ import { checked, importPlan, inspect, optimize, project } from './project.mjs'
 const [command, ...args] = process.argv.slice(2)
 const [file, arg, more] = args
 const commands = {
+  capture: '--help',
   create: 'OUT.json [TEMPLATE]',
   catalog: '[GROUP]',
   init: 'OUT.json',
@@ -31,6 +32,7 @@ async function save(file, content, extension, extra = {}) {
 }
 
 async function run() {
+  if(command==='capture')return (await import('./capture.mjs')).capture(args)
   if (command === '--help' || command === '-h') return out({ commands })
   if(command==='catalog'){
     const {catalog,materials}=await import('../dist/index.js')
