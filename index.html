@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>LOFT5 · Walk through a floor plan in your browser</title>
+    <meta
+      name="description"
+      content="Turn a JSON floor plan into a first-person 3D space. Try the apartment, edit a plan in Studio or download a standalone HTML walkthrough. Built with Three.js and Rapier."
+    />
+    <meta name="theme-color" content="#181613" />
+    <link rel="canonical" href="https://eg5or.github.io/loft5/" />
+    <meta property="og:title" content="LOFT5 · Walk through a floor plan in your browser" />
+    <meta
+      property="og:description"
+      content="Pick up the camera, take a photo and see it on the TV. Build your own interactive room in one HTML file."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://eg5or.github.io/loft5/" />
+    <meta property="og:image" content="https://eg5or.github.io/loft5/media/cover.jpg" />
+    <meta property="og:image:alt" content="LOFT5 · Residence 01 in the browser at sunset" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="main.css" />
+    <script defer src="page.js"></script>
+  </head>
+  <body>
+    <main>
+      <section class="hero">
+        <img class="poster" src="media/residence.jpg" fetchpriority="high" alt="Residence 01" />
+        <header>
+          <a class="brand" href="./">LOFT<span>5</span></a>
+          <nav>
+            <a href="#scenes" data-ru="Примеры">Examples</a
+            ><a href="https://github.com/eg5or/loft5#build-a-space" data-ru="Документация" id="docs">Docs</a
+            ><a href="https://github.com/eg5or/loft5">GitHub ↗</a
+            ><button type="button" class="lang" aria-label="Русский">RU</button>
+          </nav>
+        </header>
+        <div class="intro">
+          <p class="eyebrow"><span class="dot"></span> LOFT5　/　V1.0.2</p>
+          <h1>
+            <span data-ru="Квартира">A floor plan</span><br /><em data-ru="из плана.">you can walk into.</em>
+          </h1>
+          <p
+            class="desc"
+            data-ru="Преврати план в 3D-пространство с освещением, физикой и предметами. Всю прогулку можно отправить одним HTML-файлом."
+          >
+            Turn a floor plan into a 3D space with working lights, doors and objects. Share the entire
+            walkthrough as one HTML file.
+          </p>
+          <div class="actions">
+            <a href="LOFT5.html" class="primary"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M5 3l16 9L5 21z" /></svg
+              ><span data-ru="Войти в квартиру">Enter apartment</span></a
+            >
+            <a
+              href="https://github.com/eg5or/loft5/releases/download/v1.0.2/LOFT5-offline-1.0.2.zip"
+              class="download"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5"
+                /></svg
+              ><span data-ru="Скачать ZIP">Download ZIP</span></a
+            >
+          </div>
+        </div>
+        <div class="lightbar">
+          <div class="label">01　/　Residence 01</div>
+          <div class="light" role="group" aria-label="Residence 01">
+            <button type="button" data-image="day" aria-pressed="false" data-ru="День">Day</button>
+            <button type="button" data-image="residence" aria-pressed="true" data-ru="Закат">Sunset</button>
+            <button type="button" data-image="night" aria-pressed="false" data-ru="Вечер">Evening</button>
+          </div>
+        </div>
+      </section>
+      <section class="guide">
+        <div>
+          <p class="eyebrow" data-ru="ВНУТРИ RESIDENCE 01">INSIDE RESIDENCE 01</p>
+          <h2 data-ru="Сделай первый снимок.">Take your first photo.</h2>
+        </div>
+        <p
+          data-ru="Нажми на сцену и подойди к журнальному столу на WASD. Наведи точку на фотоаппарат, нажми E, затем F. Включи телевизор, чтобы увидеть снимок. На телефоне двигайся левым стиком и поворачивайся свайпом."
+        >
+          Click the scene and walk to the coffee table with WASD. Aim at the camera, press E to pick it up,
+          then F to take a photo. Turn on the TV to see it. On a phone, use the left pad and swipe to look
+          around.
+        </p>
+      </section>
+      <section id="scenes">
+        <a href="Architecture.html"
+          ><img src="media/gallery.jpg" alt="" loading="lazy" width="1920" height="1080" />
+          <h3><span data-ru="Второй свет">The gallery</span> ↗</h3>
+          <p data-ru="Поднимись по лестнице, посмотри на зал сверху и вернись на лифте.">
+            Climb the stairs, look down into the living room and ride the lift back.
+          </p></a
+        >
+        <a href="Studio.html"
+          ><img src="media/studio.jpg" alt="" loading="lazy" width="2160" height="1350" />
+          <h3>Studio ↗</h3>
+          <p data-ru="Начни с готового плана. Передвинь мебель и экспортируй прогулку прямо из браузера.">
+            Rearrange the sample apartment and export a walkthrough in the browser. The editor uses Russian
+            labels.
+          </p></a
+        >
+      </section>
+      <section class="code">
+        <div>
+          <p class="eyebrow">JSON　/　CLI　/　MCP</p>
+          <h2 data-ru="Своя сцена">Build your own</h2>
+          <p
+            data-ru="Для разработчиков и ИИ-агентов. Нужен Node.js 22.12 или новее. Для прогулки достаточно браузера с WebGL 2."
+          >
+            For developers and coding agents. Use Node.js 22.12 or later to build. Visitors only need a
+            browser with WebGL 2.
+          </p>
+          <a
+            class="textlink"
+            href="https://github.com/eg5or/loft5/releases/tag/v1.0.2"
+            data-ru="Релиз и файлы ↗"
+            >Release and downloads ↗</a
+          >
+        </div>
+        <pre><code>git clone https://github.com/eg5or/loft5.git
+cd loft5
+npm ci
+npm run build
+node bin/loft5.mjs create room.json residence
+node bin/loft5.mjs build room.json walk.html</code></pre>
+      </section>
+    </main>
+    <footer>
+      <span>LOFT5　/　<a href="https://github.com/eg5or">eg5or</a></span
+      ><a href="Twin.html" data-ru="Симулятор устройств ↗">Simulated twin ↗</a
+      ><a href="https://github.com/eg5or/loft5/issues" data-ru="Оставить отзыв ↗">Send feedback ↗</a>
+    </footer>
+  </body>
+</html>
