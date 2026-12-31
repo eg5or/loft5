@@ -1,3 +1,4 @@
+import { architectureMesh, slabFace } from './architecture-mesh.js'
 import { decorate } from './collection.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -109,16 +110,31 @@ export function buildScene(world: World) {
     const [w, d] = r.size,
       x = r.at[0] + w / 2,
       z = r.at[1] + d / 2
+    if (r.outline) {
+      for (const ceiling of [false, true]) {
+        const face = new T.Mesh(
+          slabFace(r.outline, ceiling),
+          mat(ceiling ? '#fcf8f2' : (r.floor ?? '#947052')),
+        )
+        face.position.y = ceiling ? plan.height : 0
+        face.userData = { zone: r.id, surface: ceiling ? 'plaster' : 'floor' }
+        scene.add(face)
+      }
+      continue
+    }
     box(scene, x, -0.05, z, w, 0.1, d, r.floor ?? '#947052').userData = { zone: r.id, surface: 'floor' }
     box(scene, x, plan.height + 0.05, z, w, 0.1, d, '#fcf8f2').userData = { zone: r.id, surface: 'plaster' }
   }
   for (const b of world.walls) {
     const h = plan.height - b.bottom
-    box(scene, b.x, b.bottom + h / 2, b.z, b.width, h, b.depth, b.color).userData = {
+    const panel = box(scene, b.x, b.bottom + h / 2, b.z, b.width, h, b.depth, b.color)
+    panel.rotation.y = b.angle ?? 0
+    panel.userData = {
       zone: b.zone,
       surface: 'plaster',
     }
-    if (!b.bottom) box(scene, b.x, 0.045, b.z, b.width + 0.02, 0.09, b.depth + 0.02, '#b5a48c')
+    if (!b.bottom)
+      box(scene, b.x, 0.045, b.z, b.width + 0.02, 0.09, b.depth + 0.02, '#b5a48c').rotation.y = b.angle ?? 0
   }
   for (const win of plan.windows ?? []) {
     const room = plan.rooms.find((r) => r.id === win.room)!
@@ -146,7 +162,7 @@ export function buildScene(world: World) {
       box(frame, 0, win.height * y, 0.023, win.width + 0.05, 0.047, 0.061, ink)
     box(frame, 0, -win.height / 2 - 0.035, 0.043, win.width + 0.12, 0.07, 0.155, '#79523a', 0.009)
   }
-  const updates: Array<() => void> = []
+  const updates = architectureMesh(world, scene, box, mat)
   for (const d of world.doors) {
     const frame = new T.Group()
     frame.userData.loftId = d.id
@@ -174,14 +190,14 @@ export function buildScene(world: World) {
   for (const obj of plan.objects) {
     const group = new T.Group()
     group.name = obj.id
-    group.position.set(obj.at[0], 0, obj.at[1])
+    group.position.set(obj.at[0], obj.base ?? 0, obj.at[1])
     group.rotation.y = (-(obj.yaw ?? 0) * Math.PI) / 180
     group.userData.zone = plan.rooms.find((r) => inside(obj.at, r))?.id
     group.userData.furniture = obj.id
     group.userData.surface = obj.type === 'sofa' ? 'fabric' : obj.type === 'lamp' ? 'brass' : 'wood'
     if (obj.type === 'sofa' || obj.type === 'cabinet' || world.devices.stations.has(obj.id))
       group.userData.loftId = obj.id
-    updates.push(() => group.position.set(obj.at[0], 0, obj.at[1]))
+    updates.push(() => group.position.set(obj.at[0], obj.base ?? 0, obj.at[1]))
     scene.add(group)
     const [w, h, d] = obj.size,
       color = obj.color ?? '#835d41'
@@ -239,6 +255,34 @@ export function buildScene(world: World) {
         box(group, 0, y / 2, z, w - 0.016, y, d / count, color)
         box(group, 0, y - 0.012, z, w, 0.024, d / count + 0.012, wood, 0.004)
         box(group, 0, y - 0.021, z + d / count / 2 + 0.007, w * 0.84, 0.007, 0.004, '#deaa61')
+      }
+      if (obj.railings) {
+        for (const s of [-1, 1]) {
+          const x = s * (w / 2 - 0.039)
+          for (let i = 0; i < count; i++) {
+            const y = (h * (i + 1)) / count,
+              z = d * (0.5 - (i + 0.5) / count)
+            box(group, x, y + 0.44, z, 0.027, 0.88, 0.027, '#39302c')
+            box(group, x, y + 0.036, z, 0.05, 0.072, 0.05, '#b58748')
+          }
+          for (const [a, thickness, color] of [
+            [0.84, 0.058, '#704128'],
+            [0.776, 0.028, '#443a31'],
+          ] as const) {
+            const bar = box(
+              group,
+              x,
+              h * 0.5 + a + h / (2 * count),
+              0,
+              0.072,
+              thickness,
+              Math.hypot(h, d),
+              color,
+              0.008,
+            )
+            bar.rotation.x = Math.atan2(h, d)
+          }
+        }
       }
     } else if (obj.type === 'cabinet') {
       const row = world.drawers.find((c) => c.id === obj.id)!

@@ -254,7 +254,7 @@ export function books(b: Batch) {
   const bays = Math.max(1, Math.ceil(w / 1.35)),
     step = (w - 0.08) / bays
   for (let i = 1; i < bays; i++) b.box(key, hue, -w * 0.5 + i * step + 0.04, h * 0.5, 0, 0.032, h, d)
-  const q = detail(b.parent, o, b.lib, 7.3)
+  const q = detail(b.parent, o, b.lib, b.lib.world.plan.architecture ? 13 : 7.3)
   const colors = [0xb89760, 0xe3cc9b, 0x37534c, 0x9e452e, 0x293535, 0xceae8a, 0xead8b4, 0x8e6e44]
   for (let i = 0; i < rows; i++) {
     const y = thick + i * span

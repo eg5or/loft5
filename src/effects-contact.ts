@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { onSlab } from './architecture.js'
 import { footprint } from './layout.js'
 import { onTop, propBox, tread, type Loose } from './furniture.js'
 import type { World } from './world.js'
@@ -14,10 +15,22 @@ export function contactPatch(world: World, prop: Loose) {
     right = Infinity,
     north = -Infinity,
     south = Infinity
+  // A contact belongs to the nearest surface under the prop, irrespective of
+  // which level the viewer occupies. Clip at the edge of a landing, too.
+  for (const slab of world.structure.pieces) {
+    if (slab.kind !== 'deck' && slab.kind !== 'lift') continue
+    if (slab.top <= support || slab.top > base + 0.022 || !onSlab(slab, x, z)) continue
+    support = slab.top
+    left = slab.x - slab.width / 2
+    right = slab.x + slab.width / 2
+    north = slab.z - slab.depth / 2
+    south = slab.z + slab.depth / 2
+  }
   for (const item of world.plan.objects) {
     if (!onTop(item, x, z)) continue
-    const top =
-      item.type === 'stairs' ? tread(item, x, z) : item.type === 'sofa' ? item.size[1] * 0.51 : item.size[1]
+    const top = item.type === 'stairs'
+      ? tread(item, x, z)
+      : (item.base ?? 0) + item.size[1] * (item.type === 'sofa' ? 0.51 : 1)
     if (top < support || top > base + 0.022) continue
     support = top
     const bounds = footprint(item)

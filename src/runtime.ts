@@ -62,7 +62,7 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
   }
   const constrain = carryClearance(world, camera.position)
   const avatar = createBody(scene, camera, world)
-  const effects = createEffects(renderer, scene, camera, world)
+  const effects = createEffects(renderer, scene, camera, world, options.finishPack)
   const systems = devices(scene, world, props, report, options.plugins)
   const portal = roomDraw(scene, world)
   const { spawn } = plan
@@ -237,7 +237,7 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
         hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y < 0.85
       )
         return
-      const spot = placement(plan, world.props, item, x, z, id)
+      const spot = placement(plan, world.props, item, x, z, id, player.y)
       if (spot && Math.abs(y - (spot.y - item.size[1] / 2)) < 0.035) return { x, z, id }
       return
     }
@@ -609,5 +609,9 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
       height: canvas.height,
     }
   }
-  return { scene, camera, renderer, world, move, look, use, dispose, poseAt, action, configure, stats }
+  function canTravel() {
+    return !disposed && !busy && !releasePose && !inspect && !player.held && !player.seat &&
+      player.grounded && transition === 1 && performance.now() >= reachUntil
+  }
+  return { scene, camera, renderer, world, move, look, use, dispose, poseAt, action, configure, stats, canTravel }
 }

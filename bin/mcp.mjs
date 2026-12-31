@@ -40,6 +40,16 @@ export async function serve(project) {
       },
     )
   }
+  register(
+    'audit_scene',
+    'Check dimensions, resource use and potential visual outliers without returning the whole plan.',
+    {},
+    async () => {
+      const { plan, revision } = project.read()
+      const { audit } = await import('../dist/assets.js')
+      return { ...audit(plan), revision }
+    },
+  )
   register('scene_info', 'List room ids, counts and current revision in the bound scene.', {}, () => {
     const { plan, revision } = project.read()
     return { ...inspect(plan), revision }

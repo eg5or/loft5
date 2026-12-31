@@ -249,6 +249,7 @@ export function curtains(scene: T.Scene, lib: Library) {
       g.computeVertexNormals()
       const curtain = new T.Mesh(g, shade)
       curtain.userData.pickThrough = true
+      curtain.userData.drape = true
       base.add(curtain)
     }
   }

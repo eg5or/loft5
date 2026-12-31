@@ -1,0 +1,6 @@
+{
+ "area":80,
+ "style":"warm-minimalism",
+ "rooms":["living","office","bedroom","kitchen","bath"],
+ "seed":15
+}

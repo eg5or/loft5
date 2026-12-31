@@ -3,6 +3,8 @@ import type { Scene, PerspectiveCamera, WebGLRenderer } from 'three'
 /** Metres, +X east, +Z south. Yaw in degrees measured clockwise from north (-Z). */
 export type XZ = [number, number]
 export interface Room {
+  /** Optional absolute vertices. Omit closing vertex. The at/size rectangle encloses them. */
+  outline?: XZ[]
   id: string
   /** North-west (minimum X, minimum Z) corner of the floor. */
   at: XZ
@@ -21,6 +23,8 @@ export interface Door {
   open?: boolean
 }
 export interface Furniture {
+  /** Top of a supporting deck, metres above the room floor. */
+  base?: number
   asset?: string
   material?: string
   wear?: number
@@ -37,6 +41,8 @@ export interface Furniture {
   color?: string
   on?: boolean
   climbable?: boolean
+  /** Twin banisters on stair flights. */
+  railings?: boolean
 }
 export interface WindowPlan {
   id: string
@@ -62,6 +68,7 @@ export interface Prop {
   bounce?: number
 }
 export interface Plan {
+  architecture?: import('./architecture.js').Architecture
   style?: string
   clutter?: number
   seed?: number
@@ -104,6 +111,8 @@ export interface Settings {
 export interface MountOptions extends Settings {
   /** Disable to compare identical camera paths without door occlusion. */
   portals?: boolean
+  /** Optional byte-exact finish palette shared by multiple viewers. */
+  finishPack?: import('./pack-finishes.js').FinishPack
   plugins?: import('./devices.js').DevicePlugin[]
   storageKey?: string | false
   onMessage?: (message: string) => void
@@ -112,6 +121,7 @@ export interface MountOptions extends Settings {
   onUse?: (target: Target) => void
 }
 export interface Runtime {
+  canTravel?(): boolean
   world: import('./world.js').World
   configure(settings: Settings): void
   stats(): {

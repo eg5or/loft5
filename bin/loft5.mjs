@@ -8,9 +8,13 @@ import { checked, importPlan, inspect, optimize, project } from './project.mjs'
 const [command, ...args] = process.argv.slice(2)
 const [file, arg, more] = args
 const commands = {
-  pack: 'PLAN.json NEW_DIR [low|medium|high]',
+  pack: 'PLAN.json NEW_DIR [low|medium|high] [--finishes-only]',
   capture: '--help',
   create: 'OUT.json [TEMPLATE]',
+  assets: '[GROUP]',
+  library: 'MANIFEST.json',
+  audit: 'FILE',
+  compose: 'BRIEF.json OUT.json',
   furnish: 'FILE OUT.json ROOM PRESET',
   catalog: '[GROUP]',
   init: 'OUT.json',
@@ -37,6 +41,7 @@ async function run() {
   if (command === 'pack') return (await import('./pack.mjs')).pack(args)
   if (command === 'capture') return (await import('./capture.mjs')).capture(args)
   if (command === '--help' || command === '-h') return out({ commands })
+  if (command === 'assets') return out((await import('../dist/assets.js')).inventory(file))
   if (command === 'catalog') {
     const { catalog, materials } = await import('../dist/index.js')
     if (file === 'props') return out((await import('../dist/edit-props.js')).propSpecs)
@@ -53,9 +58,14 @@ async function run() {
     args.length < usage.filter((s) => !s.startsWith('[')).length
   )
     throw Error('Usage: loft5 --help')
+  if (command === 'library') return out(await (await import('./library.mjs')).privateLibrary(file))
   if (command === 'init' || command === 'create') {
     const template = arg ?? 'studio'
-    if (!['residence', 'atelier', 'studio', 'apartment', 'courtyard', 'reading'].includes(template))
+    if (
+      !['residence', 'atelier', 'studio', 'apartment', 'courtyard', 'reading', 'architecture'].includes(
+        template,
+      )
+    )
       throw Error('Unknown template')
     const plan = JSON.parse(await read(new URL('../examples/' + template + '.json', import.meta.url)))
     plan.id = 'space-' + randomUUID()
@@ -67,7 +77,24 @@ async function run() {
     return out(target.edit(arg, JSON.parse(more), target.read(false).revision))
   }
   const source = await read(file)
+  if (command === 'compose') {
+    const { compose } = await import('../dist/brief.js')
+    const { plan, ...info } = compose({ ...JSON.parse(source), id: 'space-' + randomUUID() })
+    return save(arg, JSON.stringify(checked(plan), null, 2) + '\n', '.json', info)
+  }
   if (command === 'import') return save(arg, JSON.stringify(importPlan(source), null, 2) + '\n', '.json')
+  if (command === 'audit') {
+    const { audit } = await import('../dist/assets.js')
+    const data = JSON.parse(source),
+      report = audit(data)
+    if (report.ok) {
+      const route = await (await import('./walk.mjs')).walk(data)
+      report.ok = route.ok
+      report.route = { steps: route.steps, interactions: route.interactions.length, issues: route.issues }
+    }
+    if (!report.ok) process.exitCode = 1
+    return out(report)
+  }
   const plan = checked(JSON.parse(source))
   if (command === 'validate') return out({ ok: true, issues: [] })
   if (command === 'furnish') {

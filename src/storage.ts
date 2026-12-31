@@ -17,7 +17,15 @@ function layout(w: World, rememberOrigin: boolean) {
   const shapes: Record<string, string> = Object.create(null)
   const origins: Record<string, number[]> = Object.create(null)
   for (const o of w.plan.objects) {
-    shapes[o.id] = JSON.stringify([o.type, o.asset, o.size, o.yaw ?? 0, !!o.climbable, !!o.on])
+    shapes[o.id] = JSON.stringify([
+      o.type,
+      o.asset,
+      o.size,
+      o.yaw ?? 0,
+      !!o.climbable,
+      !!o.on,
+      ...(o.base ? [o.base] : []),
+    ])
     if (rememberOrigin) origins[o.id] = o.at.slice()
   }
   for (const [index, p] of (w.plan.props ?? []).entries()) {
@@ -108,10 +116,19 @@ function relocateAll(w: World, input: Record<string, unknown>, compatible: (id: 
   const propRows = savedRows(input.props, compatible, 512)
   const target = units.map((o, i) => {
     const at = furnitureRows.get(o.id)?.at
-    if (!valid(at, 2) || (o.at[0] === at[0] && o.at[1] === at[1])) return old[i]
+    if (o.railings || !valid(at, 2) || (o.at[0] === at[0] && o.at[1] === at[1])) return old[i]
     const b = footprint({ ...o, at: at as XZ })
     if (
       occupied(w, b) ||
+      w.occupiedByStructure(b, o.base ?? 0, (o.base ?? 0) + o.size[1]) ||
+      (o.base &&
+        !w.structure.pieces.some(
+          (q) =>
+            q.kind === 'deck' &&
+            q.top === o.base &&
+            Math.abs(b.x - q.x) + b.width / 2 <= q.width / 2 + 1e-6 &&
+            Math.abs(b.z - q.z) + b.depth / 2 <= q.depth / 2 + 1e-6,
+        )) ||
       obstructsDoor(w, b) ||
       !w.plan.rooms.some((r) => inside([b.x, b.z], r, b.width / 2 + 0.04, b.depth / 2 + 0.04))
     )
@@ -121,7 +138,9 @@ function relocateAll(w: World, input: Record<string, unknown>, compatible: (id: 
   const defaults = w.props.map((p) => {
     const shape = propBox(p)
     const base = old.findIndex(
-      (b, i) => Math.abs(p.y - shape.height / 2 - units[i].size[1]) < 0.002 && overlap(b, shape),
+      (b, i) =>
+        Math.abs(p.y - shape.height / 2 - (units[i].base ?? 0) - units[i].size[1]) < 0.002 &&
+        overlap(b, shape),
     )
     return { p, base }
   })
@@ -165,15 +184,25 @@ function relocateAll(w: World, input: Record<string, unknown>, compatible: (id: 
     // conservative box. Correct this residual, never restore free flight.
     let floor = 0,
       supported = true
+    for (const q of w.structure.pieces)
+      if (
+        q.kind === 'deck' &&
+        q.top <= next.bottom + 0.025 &&
+        Math.abs(q.x - x) < q.width / 2 &&
+        Math.abs(q.z - z) < q.depth / 2
+      )
+        floor = Math.max(floor, q.top)
+    if (w.occupiedByStructure(b, Math.max(floor, next.bottom), next.top)) return home
     for (let i = 0; i < target.length; i++) {
       if (!overlap(b, target[i])) continue
       const o = units[i]
+      if ((o.base ?? 0) >= next.top) continue
       const h =
         o.type === 'stairs'
           ? tread({ ...o, at: [target[i].x, target[i].z] }, x, z)
           : o.type === 'sofa'
-            ? o.size[1] * 0.51
-            : o.size[1]
+            ? (o.base ?? 0) + o.size[1] * 0.51
+            : (o.base ?? 0) + o.size[1]
       if (h > floor) {
         floor = h
         supported =

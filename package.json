@@ -1,6 +1,6 @@
 {
   "name": "loft5",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "First-person 3D spaces from compact floor plans, built for agents and browsers.",
   "type": "module",
   "private": true,
@@ -10,14 +10,18 @@
     "examples/*.json",
     "skills",
     "README.ru.md",
-    "examples/capture"
+    "examples/capture",
+    "docs",
+    "CHANGELOG.md",
+    "THIRD_PARTY.md"
   ],
   "exports": {
     "./pack-loader": "./bin/pack-loader.mjs",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./twin-bridge": "./bin/twin-bridge.mjs"
   },
   "bin": {
     "loft5": "./bin/loft5.mjs"
@@ -25,12 +29,13 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -p tsconfig.json && node tools/viewer.mjs && node tools/diagnostics-build.mjs",
-    "build:demo": "npm run build && vite build --outDir demo-dist && node tools/demo.mjs",
+    "build:demo": "npm run build && vite build --outDir demo-dist && node tools/demo.mjs && node tools/showcases.mjs",
     "test": "npm run build && node --test tests/*.test.mjs",
     "test:browser": "LOFT5_BROWSER_TESTS=1 npm test",
     "check:studio": "npm run build:demo && node tools/studio-check.mjs",
     "check": "npm test && tsc -p tsconfig.demo.json && npm run build:demo",
-    "loft5": "node bin/loft5.mjs"
+    "loft5": "node bin/loft5.mjs",
+    "check:twin": "npm run build:demo && node tools/twin-check.mjs"
   },
   "engines": {
     "node": ">=22.12"

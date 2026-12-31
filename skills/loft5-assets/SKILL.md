@@ -8,3 +8,5 @@ Choose a measured primitive first. Fixed objects support sofa, table, shelf, cab
 For a custom GLB, check rights, bounding box, scale, texture sizes and normals. Attach the loaded mesh to a named runtime furniture group in custom TypeScript. Keep the collider envelope in JSON. Use CLI import for plans and exported HTML. Add a bundling path for any external dependencies before promising an offline export. Use tests for collision and pick visibility and verify disposal. Keep owner-specific dressing in its own project.
 
 Use `catalog sofa`, `catalog kitchen` or `catalog plant` to get a model's asset, type and nominal size. Copy these fields to `objects` with a unique id and at. Match proportions in docs/collection.md. Separate visual clutter from props that must respond to a pickup.
+
+Use assets prop.camera or assets appliance for behaviour and size. Instantiate a new item with instantiate(asset, id, [x,z]). Keep external model rights, variants and paths in a separate local manifest checked with library MANIFEST.json. The index never imports or redistributes private resources.

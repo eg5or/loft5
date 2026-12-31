@@ -1,0 +1,40 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>LOFT5 · Residence 01 · Двойник</title>
+<style>/*STYLE*/</style>
+<body><main><div id="view"></div><header><b>LOFT<i>5</i></b><small>RESIDENCE 01</small><span id="mode">Симуляция</span></header>
+<div id="reticle"></div><div id="pad" aria-label="Движение"><u></u></div>
+<div class="caption"><small id="meter"></small><h1 id="where">Кухня-гостиная</h1><p id="help">WASD · Идти　 E · Действие　 Esc · Курсор</p></div>
+<button id="map" aria-label="Открыть план"></button>
+</main><aside>
+<div class="line"><strong>Residence 01</strong><span id="clock"></span></div>
+<nav><button data-tab="controls">Дом</button><button data-tab="layers">Датчики</button><button data-tab="journal">История</button><button data-tab="rules">Сценарии</button></nav>
+<section id="controls">
+<div class="status"><div><label>Температура</label><output id="temp"></output></div><div><label>Влажность</label><output id="humid"></output></div><div><label>Мощность</label><output id="power"></output></div></div>
+<div class="line"><h2>Свет</h2><button id="all" class="link">Погасить всё</button></div>
+<div id="lamps"></div>
+<div class="slider"><label for="brightness">Яркость торшера</label><output id="bright"></output></div>
+<input type="range" min="0" max="100" id="brightness" aria-label="Яркость">
+<div class="line"><input type="range" min="2000" max="6500" step="50" id="kelvin" aria-label="Температура света"><output id="k"></output><input type="color" id="tint" aria-label="Оттенок света"></div>
+<h2>Квартира</h2>
+<div class="slider"><label for="blinds">Шторы в гостиной</label><output id="opened"></output></div>
+<input type="range" min="0" max="100" id="blinds" aria-label="Открытие штор">
+<div id="devices"></div>
+<h2>За окном</h2>
+<div class="line"><label for="hour">Время суток</label><select id="weather" aria-label="Осадки"><option value="clear">Ясно</option><option value="rain">Дождь</option><option value="snow">Снег</option></select></div>
+<input type="range" min="0" max="23.99" step=".01" id="hour" aria-label="Время">
+</section>
+<section id="layers" hidden><h2>Инженерный план</h2><select id="layer" aria-label="Слой"><option value="temperature">Температура</option><option value="humidity">Влажность</option><option value="watts">Мощность</option><option value="presence">Присутствие</option><option value="co2">CO₂</option><option value="battery">Батареи датчиков</option></select>
+<div id="floor"></div><p id="legend"></p><div id="rooms"></div></section>
+<section id="journal" hidden><h2>Перемотка</h2><div class="line"><output id="elapsed"></output><button class="link" id="resume">К настоящему</button></div>
+<input id="time" type="range" min="0" max="1" value="0" step=".01" aria-label="Время события"><div class="line"><button class="primary" id="play">Воспроизвести</button><select id="rate" aria-label="Скорость"><option value="1">× 1</option><option value="10">× 10</option><option value="60">× 60</option></select></div>
+<p>История хранится в памяти этой вкладки. При просмотре прошлого устройства заблокированы.</p>
+<div id="events"></div></section>
+<section id="rules" hidden><h2>Режимы квартиры</h2>
+<div class="line" id="scenes"><button data-scene="day">Утро</button><button data-scene="evening">Вечер</button><button data-scene="night">Сон</button></div>
+<h2>Ночной свет</h2><p>Проверка условий, присутствия и задержки выключения на виртуальных датчиках.</p>
+<button id="run" class="primary">Проверить сценарии</button><div id="results"></div>
+<h2>Подключение</h2><p>Учебная квартира работает локально. Входящие события и подтверждение команд можно проверить на макете торшера без связи с реальным домом.</p>
+<button id="source">Проверить Live</button> <div id="mock" hidden><button id="remote">Внешний выключатель</button><button id="allow">Разрешить управление макетом</button><button id="testCmd" hidden>Переключить торшер</button></div>
+</section>
+<div id="warning" role="status" hidden></div></aside>
+<dialog id="ask"><form method="dialog"><h2>Переключить свет?</h2><p>Изменится только учебный торшер.</p><div class="line"><button value="cancel">Отмена</button><button class="primary" value="send">Подтвердить</button></div></form></dialog>
+<script>/*APP*/</script></body></html>

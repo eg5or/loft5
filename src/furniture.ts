@@ -58,10 +58,10 @@ export function steps(o: Furniture) {
 }
 export function tread(o: Furniture, x: number, z: number) {
   if (!onTop(o, x, z)) return 0
-  if (o.type !== 'stairs') return o.climbable ? o.size[1] : 0
+  if (o.type !== 'stairs') return o.climbable ? (o.base ?? 0) + o.size[1] : 0
   const [dx, dz] = front(o)
   const fraction = 0.5 - ((x - o.at[0]) * dx + (z - o.at[1]) * dz) / o.size[2]
-  return (Math.min(steps(o), 1 + Math.floor(fraction * steps(o))) * o.size[1]) / steps(o)
+  return (o.base ?? 0) + (Math.min(steps(o), 1 + Math.floor(fraction * steps(o))) * o.size[1]) / steps(o)
 }
 export function drawersAt(o: Furniture, progress: number): Bounds {
   const reach = o.size[2] * 0.74 * progress
@@ -89,7 +89,15 @@ export function propBox(p: Loose): Bounds & { height: number } {
       Math.abs(1 - 2 * (x * x + y * y)) * c,
   }
 }
-export function placement(plan: Plan, props: Loose[], held: Loose, x: number, z: number, support?: string) {
+export function placement(
+  plan: Plan,
+  props: Loose[],
+  held: Loose,
+  x: number,
+  z: number,
+  support?: string,
+  feet = 0,
+) {
   const [w, h, d] = held.size
   let y = 0
   if (support) {
@@ -98,12 +106,30 @@ export function placement(plan: Plan, props: Loose[], held: Loose, x: number, z:
     const a = footprint(o)
     if (Math.abs(x - a.x) + w / 2 > a.width / 2 + 0.001 || Math.abs(z - a.z) + d / 2 > a.depth / 2 + 0.001)
       return null
-    y = o.size[1]
+    y = (o.base ?? 0) + o.size[1]
+  } else {
+    for (const q of plan.architecture?.decks ?? [])
+      if (
+        q.top > y &&
+        q.top <= feet + 0.205 &&
+        Math.abs(x - q.at[0]) + w / 2 <= q.size[0] / 2 &&
+        Math.abs(z - q.at[1]) + d / 2 <= q.size[1] / 2
+      )
+        y = q.top
   }
   const b = { x, z, width: w, depth: d }
   if (!plan.rooms.some((r) => inside([x, z], r, w / 2 + 0.04, d / 2 + 0.04)) || y + h > plan.height)
     return null
-  if (plan.objects.some((o) => o.id !== support && overlap(footprint(o), b) && o.size[1] > y)) return null
+  if (
+    plan.objects.some(
+      (o) =>
+        o.id !== support &&
+        overlap(footprint(o), b) &&
+        (o.base ?? 0) + o.size[1] > y &&
+        (o.base ?? 0) < y + h,
+    )
+  )
+    return null
   if (
     props.some((q) => {
       if (q.broken || q === held) return false

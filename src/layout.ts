@@ -1,3 +1,4 @@
+import { area, enclosed, fitsEdge, segment } from './architecture.js'
 import type { Door, Furniture, Plan, Room, XZ } from './types.js'
 
 export const radius = 0.217
@@ -5,6 +6,8 @@ const wall = 0.04
 const gap = 1e-6
 
 export interface Bounds {
+  /** Three.js Y rotation in radians, used by oblique walls. */
+  angle?: number
   x: number
   z: number
   width: number
@@ -36,14 +39,24 @@ export function inside([x, z]: XZ, r: Room, w = 0, d = 0) {
     x - w >= r.at[0] - gap &&
     x + w <= r.at[0] + r.size[0] + gap &&
     z - d >= r.at[1] - gap &&
-    z + d <= r.at[1] + r.size[1] + gap
+    z + d <= r.at[1] + r.size[1] + gap &&
+    (!r.outline || enclosed(r.outline, x, z, w, d))
   )
 }
 
 // Circle/rectangle clearance from the modular floors of the original workshop.
 export function blocked(x: number, z: number, b: Bounds, clearance = radius) {
-  const u = Math.max(Math.abs(x - b.x) - b.width * 0.5, 0)
-  const v = Math.max(Math.abs(z - b.z) - b.depth * 0.5, 0)
+  let dx = x - b.x,
+    dz = z - b.z
+  if (b.angle) {
+    const c = Math.cos(b.angle),
+      s = Math.sin(b.angle)
+    const temp = c * dx - s * dz
+    dz = s * dx + c * dz
+    dx = temp
+  }
+  const u = Math.max(Math.abs(dx) - b.width * 0.5, 0)
+  const v = Math.max(Math.abs(dz) - b.depth * 0.5, 0)
   return u * u + v * v < clearance * clearance
 }
 
@@ -77,6 +90,12 @@ export function opening(
           +hi.toFixed(6) +
           ' m (4 cm clearance)',
       )
+    else if (
+      ![a, b].every((r) =>
+        fitsEdge(r, axis, edge, door.at[axis] - door.width / 2 - wall, door.at[axis] + door.width / 2 + wall),
+      )
+    )
+      report?.('.at', 'A cut requires a straight, shared edge of both outlines')
     else return { ...door, alongX: axis === 0, height: Math.min(ceiling - 0.1, 2.18) }
     return null
   }
@@ -95,6 +114,45 @@ export function doorBounds(d: Opening, width = d.width, offset = 0): Bounds {
 export function wallsFor(plan: Plan, doors: Opening[]) {
   const walls: Wall[] = []
   for (const r of plan.rooms) {
+    if (r.outline) {
+      const path = r.outline,
+        offset = (Math.sign(area(path)) * wall) / 2
+      for (let j = 0; j < path.length; j++) {
+        const a = path[j],
+          b = path[(j + 1) % path.length]
+        const axis = Math.abs(a[0] - b[0]) < gap ? 1 : 0,
+          cross = 1 - axis
+        function addSpan(u: XZ, v: XZ, bottom = 0) {
+          const { yaw, ...shape } = segment(u, v, wall, offset)
+          if (shape.width > gap)
+            walls.push({ ...shape, angle: yaw, zone: r.id, color: r.wall ?? '#e9e3da', bottom })
+        }
+        const sign = Math.sign(b[axis] - a[axis])
+        let cursor = a
+        if (Math.abs(a[cross] - b[cross]) < gap) {
+          for (const d of doors
+            .filter(
+              (d) =>
+                d.between.includes(r.id) &&
+                d.alongX === (axis === 0) &&
+                Math.abs(a[cross] - d.at[cross]) < gap &&
+                sign * (d.at[axis] - a[axis]) > 0 &&
+                sign * (b[axis] - d.at[axis]) > 0,
+            )
+            .sort((l, r) => sign * (l.at[axis] - r.at[axis]))) {
+            const left: XZ = [...d.at],
+              right: XZ = [...d.at]
+            left[axis] -= (sign * d.width) / 2
+            right[axis] += (sign * d.width) / 2
+            addSpan(cursor, left)
+            addSpan(left, right, d.height)
+            cursor = right
+          }
+        }
+        addSpan(cursor, b)
+      }
+      continue
+    }
     for (const axis of [0, 1] as const) {
       const cross = axis === 0 ? 1 : 0
       for (const sign of [-1, 1]) {

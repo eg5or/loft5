@@ -50,7 +50,25 @@ export async function createPhysics(state: World) {
     box(b, -0.08, 0.16, r.floorType === 'tile' ? 0.32 : 0.68)
     box(b, plan.height + 0.08, 0.16)
   }
-  for (const wall of state.walls) box(wall, (wall.bottom + plan.height) * 0.5, plan.height - wall.bottom)
+  const rotation = (yaw: number) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
+  for (const wall of state.walls) {
+    const body = box(wall, (wall.bottom + plan.height) * 0.5, plan.height - wall.bottom)
+    if (wall.angle) body.setRotation(rotation(wall.angle))
+  }
+  for (const q of state.structure.pieces) {
+    const h = q.top - q.base,
+      y = q.base + h / 2
+    if (q.kind === 'column') {
+      const body = simulation.createCollider(
+        R.ColliderDesc.cylinder(h / 2, q.width / 2).setTranslation(q.x, y, q.z),
+      )
+      staticBoxes.push(body)
+      continue
+    }
+    const body = box(q, y, h)
+    if (q.yaw) body.setRotation(rotation(q.yaw))
+    if (q.kind === 'lift') movingBoxes.push(() => body.setTranslation({ x: q.x, y: q.base + h / 2, z: q.z }))
+  }
   for (const o of plan.objects) {
     const [w, h, d] = o.size
     const first = staticBoxes.length
@@ -74,7 +92,14 @@ export async function createPhysics(state: World) {
       box(footprint({ ...o, at: offset(o, -d * 0.385), size: [w, h, d * 0.23] }), h * 0.7, h * 0.6)
     } else box(footprint(o), h * 0.5, h)
     // Keep compound supports in sync with edits made after WASM startup.
-    const parts = staticBoxes.slice(first).map((c) => ({ c, local: c.translation() }))
+    const parts = staticBoxes.slice(first).map((c) => {
+      const local = c.translation()
+      if (o.base) {
+        local.y += o.base
+        c.setTranslation(local)
+      }
+      return { c, local }
+    })
     let lastX = baseX,
       lastZ = baseZ
     movingBoxes.push(() => {
@@ -87,8 +112,8 @@ export async function createPhysics(state: World) {
   }
   for (const d of state.doors) tracked(d.bounds, d.height / 2, d.height)
   for (const s of state.devices.stations.values())
-    if (s.kind === 'fridge') tracked(s.bounds, s.o.size[1] * 0.5, s.o.size[1])
-  for (const d of state.drawers) tracked(d.bounds, d.o.size[1] * 0.75, d.o.size[1] * 0.36)
+    if (s.kind === 'fridge') tracked(s.bounds, (s.o.base ?? 0) + s.o.size[1] * 0.5, s.o.size[1])
+  for (const d of state.drawers) tracked(d.bounds, (d.o.base ?? 0) + d.o.size[1] * 0.75, d.o.size[1] * 0.36)
   const entries = new Map<Loose, { body: R.RigidBody; quiet: number }>()
   function add(p: Loose) {
     const [w, h, d] = p.size,

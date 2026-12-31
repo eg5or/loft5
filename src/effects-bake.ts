@@ -88,6 +88,9 @@ export function bakeZone(room: Room, items: Furniture[], panes: Aperture[], dens
     }
   }
   for (const item of items) {
+    // This atlas represents the ground floor. Furniture upstairs must not
+    // darken the room below it through the mezzanine.
+    if ((item.base ?? 0) > 0.3) continue
     const { x, z, width: w, depth: d } = footprint(item)
     const spread = Math.min(0.35, 0.14 + 0.16 * item.size[1])
     stamp(x, z, w * 0.36, d * 0.36, spread, item.type === 'lamp' ? 0.18 : 0.36)
@@ -142,10 +145,30 @@ export const finishes = {
 } as const
 export type Finish = keyof typeof finishes
 
+// A shared, immutable age field removes repeated transcendental operations on first
+// entry. Keep only the two runtime tile sizes, never arbitrary authoring resolutions.
+const ageFields = new Map<number, Float64Array>()
+function ageField(n: number) {
+  if (n !== 128 && n !== 192) return
+  const cached = ageFields.get(n)
+  if (cached) return cached
+  const data = new Float64Array(n * n)
+  for (let j = 0; j < n; j++) {
+    const v = Math.PI * 2 * (j / n)
+    for (let i = 0; i < n; i++) {
+      const u = Math.PI * 2 * (i / n)
+      data[j * n + i] = Math.sin(3 * u + 2 * v) * Math.cos(5 * v - Math.sin(2 * u))
+    }
+  }
+  ageFields.set(n, data)
+  return data
+}
+
 /** A tile encodes linear albedo variation, roughness and a two-channel slope.
  * A periodic height field keeps the relief continuous even at the wrap seam. */
 export function finishMap(kind: Finish, n: number) {
   const data = new Uint8Array(n * n * 4)
+  const ages = ageField(n)
   const heights = new Float32Array(n * n)
   let seed = 7293
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
@@ -159,7 +182,7 @@ export function finishMap(kind: Finish, n: number) {
         u = tau * x,
         v = tau * y
       const dust = random() - 0.5
-      const age = Math.sin(3 * u + 2 * v) * Math.cos(5 * v - Math.sin(2 * u))
+      const age = ages ? ages[k] : Math.sin(3 * u + 2 * v) * Math.cos(5 * v - Math.sin(2 * u))
       let albedo = 0.93,
         rough = finishes[kind][1] as number,
         height = dust * 0.33
@@ -249,6 +272,10 @@ export function finishMap(kind: Finish, n: number) {
         0.5 + (heights[((j + n - 1) % n) * n + i] - heights[((j + 1) % n) * n + i]) * 0.5,
       )
     }
+  return detailTexture(kind, n, data)
+}
+
+export function detailTexture(kind: Finish, n: number, data: Uint8Array<ArrayBuffer>) {
   const texture = new T.DataTexture(data, n, n)
   texture.name = 'loft5/finish/' + kind
   texture.wrapS = texture.wrapT = T.RepeatWrapping

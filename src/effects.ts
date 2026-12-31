@@ -30,6 +30,7 @@ export function createEffects(
   scene: T.Scene,
   camera: T.PerspectiveCamera,
   world: World,
+  finishPack?: import('./pack-finishes.js').FinishPack,
 ) {
   const post = optics(renderer, scene, camera)
   const audio = ambience(),
@@ -52,7 +53,7 @@ export function createEffects(
     loftVolume: { value: true },
     loftReflection: { value: true },
   }
-  const zones = zoneCache(world, { ...switches, ...sky, ...post.reflection })
+  const zones = zoneCache(world, { ...switches, ...sky, ...post.reflection }, finishPack)
   const { panes } = zones
   const restore: Array<() => void> = []
   const rooms = new Map(world.plan.rooms.map((room) => [room.id, room]))

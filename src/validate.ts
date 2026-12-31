@@ -1,4 +1,5 @@
-import {hasMaterial} from './finishes.js'
+import { checkStructure, sections, validOutline, fitsEdge, clashes } from './architecture.js'
+import { hasMaterial } from './finishes.js'
 import { blocked, doorBounds, footprint, inside, opening, overlap, wallsFor } from './layout.js'
 import type { Opening } from './layout.js'
 import type { Issue, Plan, Room } from './types.js'
@@ -36,9 +37,10 @@ export function validate(data: unknown): Issue[] {
     issue('spawn', 'Expected at: [x,z], yaw and optional pitch between -85 and 85 degrees')
   if (data.id !== undefined && (typeof data.id !== 'string' || !data.id.trim() || data.id.length > 120))
     issue('id', 'Use a project name of 1–120 characters')
-  if(data.clutter!==undefined&&!number(data.clutter,0,1))issue('clutter','Use a fraction from 0 to 1')
-  if(data.seed!==undefined&&!Number.isSafeInteger(data.seed))issue('seed','Expected integer seed')
-  if(data.style!==undefined&&typeof data.style!=='string')issue('style','Expected a style name')
+  if (data.clutter !== undefined && !number(data.clutter, 0, 1))
+    issue('clutter', 'Use a fraction from 0 to 1')
+  if (data.seed !== undefined && !Number.isSafeInteger(data.seed)) issue('seed', 'Expected integer seed')
+  if (data.style !== undefined && typeof data.style !== 'string') issue('style', 'Expected a style name')
   const ids = new Set<string>()
   for (const kind of ['rooms', 'doors', 'objects'] as const) {
     const list = data[kind]
@@ -79,11 +81,26 @@ export function validate(data: unknown): Issue[] {
         if (o.yaw !== undefined && ![0, 90, 180, 270].some((y) => y === o.yaw))
           issue(path + '.yaw', 'Use quarter turns in degrees')
         if (!color(o.color)) issue(path + '.color', 'Use a #rrggbb colour')
-        if(o.asset!==undefined&&(typeof o.asset!=='string'|| !/^[a-z][a-z0-9._-]{0,80}$/i.test(o.asset)))issue(path+'.asset','Expected an asset key')
-        if(o.wear!==undefined&&!number(o.wear,0,1))issue(path+'.wear','Expected 0 to 1')
-        if(o.material!==undefined&&!hasMaterial(o.material))issue(path+'.material','Unknown material')
-        if(o.pillows!==undefined&&(!number(o.pillows,0,12)||!Number.isInteger(o.pillows)))issue(path+'.pillows','Expected 0–12')
-        if(o.blanket!==undefined&&typeof o.blanket!=='boolean')issue(path+'.blanket','Expected boolean')
+        if (
+          o.asset !== undefined &&
+          (typeof o.asset !== 'string' || !/^[a-z][a-z0-9._-]{0,80}$/i.test(o.asset))
+        )
+          issue(path + '.asset', 'Expected an asset key')
+        if (o.base !== undefined && !number(o.base, 0, 100)) issue(path + '.base', 'Expected a deck height')
+        if (o.wear !== undefined && !number(o.wear, 0, 1)) issue(path + '.wear', 'Expected 0 to 1')
+        if (o.material !== undefined && !hasMaterial(o.material))
+          issue(path + '.material', 'Unknown material')
+        if (o.pillows !== undefined && (!number(o.pillows, 0, 12) || !Number.isInteger(o.pillows)))
+          issue(path + '.pillows', 'Expected 0–12')
+        if (o.blanket !== undefined && typeof o.blanket !== 'boolean')
+          issue(path + '.blanket', 'Expected boolean')
+        if (
+          o.railings !== undefined &&
+          (o.type !== 'stairs' ||
+            typeof o.railings !== 'boolean' ||
+            (o.railings && tuple(o.size, 3) && (o.size as number[])[0] < 0.64))
+        )
+          issue(path + '.railings', 'Expected a boolean on stairs at least 64 cm wide')
         if (o.climbable !== undefined && typeof o.climbable !== 'boolean')
           issue(path + '.climbable', 'Expected boolean')
         if (o.on !== undefined && typeof o.on !== 'boolean') issue(path + '.on', 'Expected a boolean')
@@ -92,6 +109,24 @@ export function validate(data: unknown): Issue[] {
   }
   if (issues.length) return issues
   const p = data as unknown as Plan
+  p.rooms.forEach((r, i) => {
+    if (!validOutline(r))
+      issue('rooms[' + i + '].outline', 'Expected a simple polygon of 3–256 vertices within at/size')
+  })
+  if (p.rooms.reduce((n, r) => n + (r.outline?.length ?? 0), 0) > 8192)
+    issue('rooms', 'Too many outline vertices')
+  if (issues.length) return issues
+  checkStructure(p, ids, issue)
+  if (issues.length) return issues
+  const { pieces, lifts } = sections(p.architecture, p.height)
+  const shafts = lifts.map((l) => ({ ...l.platform, top: l.max + 1.78 }))
+  shafts.forEach((shaft, i) => {
+    if (
+      pieces.some((q) => q.kind !== 'lift' && clashes(q, shaft, 0, shaft.top)) ||
+      shafts.some((other, j) => i !== j && clashes(other, shaft, 0, shaft.top))
+    )
+      issue('architecture.lifts[' + i + ']', 'Lift shaft must be clear')
+  })
   const rooms = new Map(p.rooms.map((r) => [r.id, r]))
   const bounds = p.rooms.map(roomBounds)
   bounds.forEach((b, i) => {
@@ -116,11 +151,32 @@ export function validate(data: unknown): Issue[] {
   p.objects.forEach((obj, i) => {
     const box = boxes[i]!
     if (
-      obj.size[1] > p.height ||
+      (obj.base ?? 0) + obj.size[1] > p.height ||
       !p.rooms.some((r) => inside(obj.at, r, box.width / 2 + 0.04, box.depth / 2 + 0.04))
     )
       issue('objects[' + i + ']', 'Furniture must fit inside the room and clear its 4 cm walls')
-    const j = boxes.findIndex((b, j) => j < i && overlap(box, b))
+    const base = obj.base ?? 0,
+      top = base + obj.size[1]
+    if (
+      base &&
+      !pieces.some(
+        (q) =>
+          q.kind === 'deck' &&
+          Math.abs(q.top - base) < 1e-6 &&
+          Math.abs(box.x - q.x) + box.width / 2 <= q.width / 2 + 1e-6 &&
+          Math.abs(box.z - q.z) + box.depth / 2 <= q.depth / 2 + 1e-6,
+      )
+    )
+      issue('objects[' + i + '].base', 'Place the entire footprint on the supporting deck')
+    if (pieces.some((q) => clashes(q, box, base, top)) || shafts.some((q) => clashes(q, box, base, top)))
+      issue('objects[' + i + ']', 'Furniture intersects architectural structure')
+    const j = boxes.findIndex(
+      (b, j) =>
+        j < i &&
+        overlap(box, b) &&
+        (p.objects[j].base ?? 0) < top - 1e-6 &&
+        (p.objects[j].base ?? 0) + p.objects[j].size[1] > base + 1e-6,
+    )
     if (j >= 0) issue('objects[' + i + ']', 'Overlaps objects[' + j + ']')
   })
   if (issues.length) return issues
@@ -162,6 +218,8 @@ export function validate(data: unknown): Issue[] {
         }
         const edge = r.at[cross] + (v.side === 'south' || v.side === 'east' ? r.size[cross] : 0)
         const center = r.at[axis] + v.offset
+        if (!fitsEdge(r, axis, edge, center - v.width / 2, center + v.width / 2))
+          issue(key, 'Window needs a straight outer segment')
         if (
           p.rooms.some(
             (q) =>
@@ -178,12 +236,15 @@ export function validate(data: unknown): Issue[] {
             (w) =>
               w?.room === r.id &&
               w?.side === v.side &&
+              w.sill + w.height + 0.05 > (v.sill as number) &&
+              (v.sill as number) + (v.height as number) + 0.05 > w.sill &&
               Math.abs(w.offset - (v.offset as number)) < (w.width + (v.width as number)) / 2 + 0.05,
           )
         if (clash >= 0) issue(key, 'Overlaps windows[' + clash + ']')
       } else {
-        if(v.components!==undefined&&!record(v.components))issue(key+'.components','Expected a component record')
-        if(v.material!==undefined&&!hasMaterial(v.material))issue(key+'.material','Unknown material')
+        if (v.components !== undefined && !record(v.components))
+          issue(key + '.components', 'Expected a component record')
+        if (v.material !== undefined && !hasMaterial(v.material)) issue(key + '.material', 'Unknown material')
         if (!['mug', 'bottle', 'book', 'camera', 'crate', 'box'].some((k) => k === v.kind))
           issue(key + '.kind', 'Unknown shape')
         if (!tuple(v.at, 2) || !tuple(v.size, 3, 0.018, 1.2) || !number(v.y ?? 0, 0, p.height)) {
@@ -202,7 +263,10 @@ export function validate(data: unknown): Issue[] {
   }
   if (issues.some((i) => i.path.startsWith('props'))) return issues
   for (const [i, o] of p.objects.entries()) {
-    if (o.type === 'stairs' && (o.size[1] + 1.8 > p.height || o.size[2] / Math.ceil(o.size[1] / 0.18) < 0.16))
+    if (
+      o.type === 'stairs' &&
+      ((o.base ?? 0) + o.size[1] + 1.8 > p.height || o.size[2] / Math.ceil(o.size[1] / 0.18) < 0.16)
+    )
       issue('objects[' + i + ']', 'Not enough stair run or headroom')
   }
   for (const [i, o] of (p.props ?? []).entries()) {
@@ -210,7 +274,7 @@ export function validate(data: unknown): Issue[] {
       y = o.y ?? 0
     const support = boxes.findIndex(
       (a, k) =>
-        Math.abs(y - p.objects[k].size[1]) < 0.001 &&
+        Math.abs(y - (p.objects[k].base ?? 0) - p.objects[k].size[1]) < 0.001 &&
         ['table', 'cabinet', 'box'].includes(p.objects[k].type) &&
         Math.abs(b.x - a.x) + b.width / 2 <= a.width / 2 + 0.001 &&
         Math.abs(b.z - a.z) + b.depth / 2 <= a.depth / 2 + 0.001,
@@ -218,8 +282,24 @@ export function validate(data: unknown): Issue[] {
     if (
       y + o.size[1] > p.height ||
       !p.rooms.some((r) => inside(o.at, r, b.width / 2 + 0.04, b.depth / 2 + 0.04)) ||
-      (y > 0.001 && support === -1) ||
-      boxes.some((a, k) => k !== support && overlap(a, b) && y < p.objects[k].size[1] - 0.001)
+      (y > 0.001 &&
+        support === -1 &&
+        !pieces.some(
+          (q) =>
+            q.kind === 'deck' &&
+            Math.abs(q.top - y) < 0.001 &&
+            Math.abs(q.x - b.x) + b.width / 2 <= q.width / 2 &&
+            Math.abs(q.z - b.z) + b.depth / 2 <= q.depth / 2,
+        )) ||
+      pieces.some((q) => clashes(q, b, y, y + o.size[1])) ||
+      shafts.some((q) => clashes(q, b, y, y + o.size[1])) ||
+      boxes.some(
+        (a, k) =>
+          k !== support &&
+          overlap(a, b) &&
+          y < (p.objects[k].base ?? 0) + p.objects[k].size[1] - 0.001 &&
+          y + o.size[1] > (p.objects[k].base ?? 0) + 0.001,
+      )
     )
       issue('props[' + i + '].at', 'Needs an unobstructed floor or a matching surface and y')
     const clash = p
@@ -235,7 +315,8 @@ export function validate(data: unknown): Issue[] {
   const [x, z] = p.spawn.at
   if (
     !p.rooms.some((r) => inside(p.spawn.at, r)) ||
-    boxes.some((b) => blocked(x, z, b)) ||
+    boxes.some((b, i) => (p.objects[i].base ?? 0) < 1.78 && blocked(x, z, b)) ||
+    pieces.some((q) => q.kind !== 'lift' && clashes(q, { x, z, width: 0.434, depth: 0.434 }, 0, 1.78)) ||
     doors.some((d) => !d.open && blocked(x, z, doorBounds(d))) ||
     wallsFor(p, doors).some((b) => b.bottom === 0 && blocked(x, z, b))
   )

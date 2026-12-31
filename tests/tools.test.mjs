@@ -109,6 +109,7 @@ test('MCP only sees a bound project, rejects stale edits and symlink replacement
   save('in.json', plan)
   const client = await connect()
   assert.deepEqual((await client.listTools()).tools.map((tool) => tool.name).sort(), [
+    'audit_scene',
     'edit_item',
     'furnish_room',
     'inspect_item',
@@ -260,6 +261,7 @@ test('MCP layout suggestions are read-only and writes need the same revision', a
   const call = (name, args) => client.callTool({ name, arguments: args })
   const tools = (await client.listTools()).tools
   const hint = (name) => tools.find((tool) => tool.name === name).annotations.readOnlyHint
+  assert.ok(hint('audit_scene'))
   assert.ok(hint('suggest_layout'))
   assert.equal(hint('furnish_room'), false)
   const preview = await call('suggest_layout', args)

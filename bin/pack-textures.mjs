@@ -136,27 +136,42 @@ function verify(basis, src, size, ktx, all) {
   }
 }
 
-export async function packTextures(maps) {
+// A single first-load file, without model names, transforms, individual URLs or
+// Basis decoder dependencies. The variant index and texels are verified together.
+export function encodeFinishes(maps) {
+  const header = Buffer.from(JSON.stringify({ schema: 'loft5.finish/1', maps }) + '\n')
+  const payload = Buffer.concat([
+    header,
+    ...maps.map(({ kind, size }) => {
+      const texture = finishMap(kind, size)
+      try {
+        return texture.image.data
+      } finally {
+        texture.dispose()
+      }
+    }),
+  ])
+  return Buffer.concat([payload, Buffer.from(sha256(payload), 'hex')])
+}
+
+export async function packTextures(maps, exact = encodeFinishes(maps)) {
   const basis = await new NodeBasisEncoder().init()
   const entries = [],
     payloads = new Map()
   const stats = { maps: maps.length, baseRgbaBytes: 0, baseGzipBytes: 0 }
   const sums = { uastc: empty(), etc1s: empty() }
+  let offset = exact.indexOf(10) + 1
   for (const { kind, size } of maps) {
-    const texture = finishMap(kind, size)
-    try {
-      const rgba = texture.image.data
-      stats.baseRgbaBytes += rgba.length
-      stats.baseGzipBytes += gzipSync(rgba).length
-      for (const [codec, sum] of Object.entries(sums)) {
-        const bytes = encode(basis, rgba, size, codec === 'uastc')
-        const file = kind + '-' + codec + '.ktx2'
-        const report = verify(basis, rgba, size, bytes, sum)
-        entries.push({ kind, size, codec, file, bytes: bytes.length, sha256: sha256(bytes), ...report })
-        payloads.set(file, bytes)
-      }
-    } finally {
-      texture.dispose()
+    const rgba = exact.subarray(offset, offset + size * size * 4)
+    offset += rgba.length
+    stats.baseRgbaBytes += rgba.length
+    stats.baseGzipBytes += gzipSync(rgba).length
+    for (const [codec, sum] of Object.entries(sums)) {
+      const bytes = encode(basis, rgba, size, codec === 'uastc')
+      const file = kind + '-' + codec + '.ktx2'
+      const report = verify(basis, rgba, size, bytes, sum)
+      entries.push({ kind, size, codec, file, bytes: bytes.length, sha256: sha256(bytes), ...report })
+      payloads.set(file, bytes)
     }
   }
   for (const [codec, sum] of Object.entries(sums)) {

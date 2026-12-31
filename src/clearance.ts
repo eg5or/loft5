@@ -21,7 +21,7 @@ export function carryClearance(world: World, eye: T.Vector3) {
     half.set(radius(0), radius(1), radius(2))
     v.subVectors(pos, eye)
     let t = 1
-    function cut(x: number, z: number, width: number, depth: number, top: number, bottom = 0) {
+    function cut(x: number, z: number, width: number, depth: number, top: number, bottom = 0, yaw = 0) {
       if (width <= 0 || depth <= 0) return
       let lo = 0,
         hi = t
@@ -33,24 +33,29 @@ export function carryClearance(world: World, eye: T.Vector3) {
         hi = Math.min(hi, Math.max(u, q))
         return lo <= hi
       }
-      const ex = width / 2 + half.x + 0.014,
-        ez = depth / 2 + half.z + 0.014
+      const c = Math.cos(yaw),
+        s = Math.sin(yaw),
+        u = eye.x - x,
+        w = eye.z - z
+      const ex = width / 2 + Math.abs(c) * half.x + Math.abs(s) * half.z + 0.014,
+        ez = depth / 2 + Math.abs(s) * half.x + Math.abs(c) * half.z + 0.014
       if (
-        !axis(eye.x, v.x, x - ex, x + ex) ||
-        !axis(eye.z, v.z, z - ez, z + ez) ||
+        !axis(c * u - s * w, c * v.x - s * v.z, -ex, ex) ||
+        !axis(s * u + c * w, s * v.x + c * v.z, -ez, ez) ||
         !axis(eye.y, v.y, bottom - half.y, top + half.y)
       )
         return
       if (lo <= 1e-6 && hi < t) return
       t = Math.min(t, lo)
     }
-    for (const b of world.walls) cut(b.x, b.z, b.width, b.depth, world.plan.height, b.bottom)
+    for (const b of world.walls) cut(b.x, b.z, b.width, b.depth, world.plan.height, b.bottom, b.angle)
+    for (const q of world.structure.pieces) cut(q.x, q.z, q.width, q.depth, q.top, q.base, q.yaw)
     for (const { bounds: b, height } of world.doors) cut(b.x, b.z, b.width, b.depth, height)
     for (const { o, b } of fixed) {
       if (o.id === world.player.seat) continue
       b.x = o.at[0]
       b.z = o.at[1]
-      cut(b.x, b.z, b.width, b.depth, o.size[1])
+      cut(b.x, b.z, b.width, b.depth, (o.base ?? 0) + o.size[1], o.base)
     }
     for (const { bounds: b, o } of world.drawers)
       cut(b.x, b.z, b.width, b.depth, o.size[1] * 0.92, o.size[1] * 0.57)

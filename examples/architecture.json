@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "id": "double-light",
+  "units": "m",
+  "height": 5.65,
+  "style": "residence",
+  "seed": 45,
+  "spawn": { "at": [6.8, 8.82], "yaw": -14, "pitch": 2 },
+  "rooms": [
+    {
+      "id": "gallery",
+      "at": [0, 0],
+      "size": [12, 10],
+      "outline": [[1.1,0],[12,0],[12,8.8],[11.96,9.11],[11.84,9.4],[11.65,9.65],[11.4,9.84],[11.11,9.96],[10.8,10],[4.8,10],[4.8,9.34],[3.3,9.34],[3.3,10],[1.1,10],[1.1,8.65],[0,7.55],[0,2.4],[1.1,1.3]],
+      "wall": "#e6dac3",
+      "floor": "#aa784c"
+    }
+  ],
+  "windows": [
+    {"id":"studio","room":"gallery","side":"north","offset":4.1,"sill":0.74,"height":1.55,"width":4.36},
+    {"id":"library","room":"gallery","side":"north","offset":4.1,"sill":3.05,"height":2.32,"width":4.36},
+    {"id":"bay","room":"gallery","side":"west","offset":4.97,"sill":0.19,"height":5.06,"width":4.32},
+    {"id":"stairwell","room":"gallery","side":"east","offset":6.78,"sill":0.28,"height":4.93,"width":3.16},
+    {"id":"sunset","room":"gallery","side":"south","offset":7.8,"sill":0.38,"height":4.9,"width":4.75}
+  ],
+  "doors": [],
+  "objects": [
+    {"type":"stairs","railings":true,"id":"flight","at":[9,5.35],"size":[1.45,2.7,4.2],"color":"#533524"},
+    {"type":"sofa","id":"lounger","asset":"sofa.lagoon","at":[2.04,5.48],"size":[2.76,0.86,1.04],"yaw":270,"color":"#eadac0","pillows":5,"blanket":true},
+    {"type":"table","id":"coffee","asset":"table.travertine","at":[3.94,5.56],"size":[1.62,0.38,0.88],"yaw":90},
+    {"type":"sofa","id":"rust","asset":"chair.cloud","at":[4.18,7.27],"size":[0.97,0.86,0.98],"yaw":180,"color":"#a04524"},
+    {"type":"table","id":"ledge","asset":"table.pedestal","at":[5.14,7.37],"size":[0.5,0.58,0.5]},
+    {"type":"lamp","id":"reading","asset":"light.floor","at":[1.85,7.41],"size":[0.68,1.91,0.68],"on":true},
+    {"type":"box","id":"palm","asset":"plant.strelitzia","at":[1.05,3.83],"size":[0.68,2.25,0.68]},
+    {"type":"box","id":"green","asset":"plant.olive","at":[7.62,4.08],"size":[0.57,2.28,0.57]},
+    {"type":"table","id":"writing","asset":"desk.writer","at":[4.08,0.65],"size":[2.08,0.78,0.74]},
+    {"type":"sofa","id":"chair","asset":"chair.dine","at":[4.17,1.51],"size":[0.52,0.95,0.56],"yaw":180},
+    {"type":"box","id":"fern","asset":"plant.fern","at":[2.13,0.83],"size":[0.54,0.83,0.54]},
+    {"type":"lamp","id":"paper","asset":"light.paper","at":[5.65,0.94],"size":[0.53,1.36,0.53],"on":true},
+    {"type":"box","id":"alcove","asset":"plant.monstera","at":[4.04,8.78],"size":[0.66,1.45,0.66]},
+    {"type":"shelf","id":"library-a","asset":"shelf.library","at":[7.5,0.32],"size":[1.63,2.37,0.45]},
+    {"type":"shelf","id":"library-b","asset":"shelf.library","at":[9.17,0.32],"size":[1.63,2.37,0.45]},
+    {"type":"shelf","id":"library-c","asset":"shelf.library","at":[10.84,0.32],"size":[1.63,2.37,0.45]},
+    {"type":"shelf","id":"folio-a","asset":"shelf.library","at":[7.5,0.32],"size":[1.63,2.6,0.45],"base":2.7},
+    {"type":"shelf","id":"folio-b","asset":"shelf.library","at":[9.17,0.32],"size":[1.63,2.6,0.45],"base":2.7},
+    {"type":"shelf","id":"folio-c","asset":"shelf.library","at":[10.84,0.32],"size":[1.63,2.6,0.45],"base":2.7},
+    {"type":"sofa","id":"coral","asset":"chair.cloud","at":[2.7,1.12],"size":[1.03,0.9,1.02],"base":2.7,"color":"#ae4f2a"},
+    {"type":"box","id":"fig","asset":"plant.ficus","at":[1.68,0.59],"size":[0.61,2.06,0.61],"base":2.7},
+    {"type":"lamp","id":"lantern","asset":"light.paper","at":[3.69,0.92],"size":[0.48,1.24,0.48],"on":true,"base":2.7},
+    {"type":"box","id":"ivy","asset":"plant.areca","at":[5.15,2.50],"size":[0.66,1.82,0.66],"base":2.7},
+    {"type":"box","id":"balcony","asset":"plant.yucca","at":[10.87,8.31],"size":[0.51,1.55,0.51],"base":0.16}
+  ],
+  "props":[
+    {"kind":"book","id":"album","at":[3.92,5.39],"size":[0.32,0.042,0.42],"y":0.38,"color":"#985533"},
+    {"kind":"mug","id":"tea","at":[4.13,5.99],"size":[0.12,0.1,0.09],"y":0.38},
+    {"kind":"camera","id":"analog","at":[3.65,0.83],"size":[0.15,0.095,0.15],"y":0.78}
+  ],
+  "architecture": {
+    "decks":[
+      {"at":[6.5,1.66],"size":[10.74,3.18],"top":2.7,"color":"#6f4930"},
+      {"at":[10.77,8.54],"size":[1.55,1.78],"top":0.16,"color":"#9d6742"}
+    ],
+    "columns":[
+      {"at":[7.56,3.05],"radius":0.19,"height":2.54,"color":"#a2775b"},
+      {"at":[10.01,3.05],"radius":0.12,"height":2.54,"color":"#a2775b"}
+    ],
+    "partitions":[
+      {"points":[[1.16,3.08],[6.88,3.08]],"height":2.54,"width":0.22,"arch":{"width":3.52,"shoulder":1.81,"rise":0.705},"color":"#ceac87"},
+      {"points":[[1.16,0.15],[1.16,3.22],[8.25,3.22]],"base":2.7,"rail":true},
+      {"points":[[9.76,3.22],[10.12,3.22]],"base":2.7,"rail":true},
+      {"points":[[10,7.71],[10.58,7.71],[11.49,8.21],[11.49,9.26]],"base":0.16,"rail":true,"height":0.92}
+    ],
+    "lifts":[{"id":"lift","at":[11,4.05],"size":[1.6,1.6],"top":2.7}]
+  }
+}

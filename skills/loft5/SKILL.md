@@ -7,12 +7,16 @@ Set LOFT5_HOME to the engine checkout. Use Node 22.12+ and run `npm ci` and `npm
 
 Choose one start.
 
+- For a room list with an approximate area use compose BRIEF.json NEW.json with examples/capture/brief-80.json as a reference. Check warnings, then audit NEW.json.
+
 - For a furnished example use `create scene.json residence` or `create scene.json atelier`. For a small studio use `create scene.json`.
 - For real measurements start with `capture --help` and the reconstruct guide. Confirm dimensions and keep estimates in separate notes.
 - For visual editing run `npm run build:demo` in the engine, open `demo-dist/Studio.html`, and import the plan or trace an image. Save the editable JSON before exporting a walk.
 
 Load only the relevant guide under `$LOFT5_HOME/skills/loft5-<topic>/SKILL.md`.
 
+- architect for complex geometry, interior for short briefs, photorealism for scene fidelity.
+- twin for simulated states, smart-home for a separate private adapter, qa for acceptance, migrate for existing projects.
 - space for coordinates, room layout, doors, windows and edits.
 - reconstruct for measured outlines, plans, photos and uncertainty.
 - assets or materials for models, physical finishes and scale.

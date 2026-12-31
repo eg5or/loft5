@@ -17,6 +17,9 @@ export function readPlan(raw: string): Plan {
   if (scale !== 1) {
     for (const a of [
       data.spawn,
+      ...['partitions', 'columns', 'decks', 'lifts'].flatMap((k) =>
+        Array.isArray(data.architecture?.[k]) ? data.architecture[k] : [],
+      ),
       ...['rooms', 'doors', 'objects', 'windows', 'props'].flatMap((k) =>
         Array.isArray(data[k]) ? data[k] : [],
       ),
@@ -24,7 +27,16 @@ export function readPlan(raw: string): Plan {
       if (!a || typeof a !== 'object') continue
       for (const k of ['at', 'size'])
         if (Array.isArray(a[k])) a[k] = a[k].map((x: unknown) => (typeof x === 'number' ? x / scale : x))
-      for (const k of ['width', 'y', 'offset', 'height', 'sill']) if (typeof a[k] === 'number') a[k] /= scale
+      for (const field of ['outline', 'points'])
+        if (Array.isArray(a[field])) {
+          for (const pt of a[field])
+            if (Array.isArray(pt))
+              for (let j = 0; j < pt.length; j++) if (typeof pt[j] === 'number') pt[j] /= scale
+        }
+      for (const key of ['width', 'rise', 'shoulder'])
+        if (typeof a.arch?.[key] === 'number') a.arch[key] /= scale
+      for (const k of ['width', 'top', 'base', 'radius', 'thickness', 'y', 'offset', 'height', 'sill'])
+        if (typeof a[k] === 'number') a[k] /= scale
     }
     if (typeof data.height === 'number') data.height /= scale
     data.units = 'm'
@@ -112,7 +124,7 @@ export function portablePlan(p: Plan): Plan {
     spawn: keep(p.spawn, ['at', 'yaw', 'pitch']),
     rooms: p.rooms.map((r) => ({
       id: names.get(r.id)!,
-      ...keep(r, ['at', 'size', 'wall', 'floor', 'floorType']),
+      ...keep(r, ['at', 'outline', 'size', 'wall', 'floor', 'floorType']),
     })),
     doors: p.doors.map((d, i) => ({
       id: 'door-' + (i + 1),
@@ -129,12 +141,14 @@ export function portablePlan(p: Plan): Plan {
       asset: o.asset && assets.has(o.asset) ? o.asset : undefined,
       ...keep(o, [
         'type',
+        'base',
         'at',
         'size',
         'yaw',
         'color',
         'on',
         'climbable',
+        'railings',
         'material',
         'pillows',
         'blanket',
@@ -148,6 +162,19 @@ export function portablePlan(p: Plan): Plan {
     })),
     ...keep(p, ['clutter', 'seed']),
   }
+  if (p.architecture)
+    result.architecture = {
+      decks: p.architecture.decks?.map((v) => keep(v, ['at', 'size', 'top', 'thickness', 'color'])),
+      columns: p.architecture.columns?.map((v) => keep(v, ['at', 'radius', 'base', 'height', 'color'])),
+      partitions: p.architecture.partitions?.map((v) => ({
+        ...keep(v, ['points', 'base', 'width', 'height', 'color', 'rail']),
+        arch: v.arch ? keep(v.arch, ['width', 'rise', 'shoulder']) : undefined,
+      })),
+      lifts: p.architecture.lifts?.map((v, i) => ({
+        ...keep(v, ['at', 'size', 'top', 'color']),
+        id: 'lift-' + (i + 1),
+      })),
+    }
   if (p.style === 'residence') result.style = p.style
   return readPlan(JSON.stringify(result))
 }

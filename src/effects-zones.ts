@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { bakeZone, finishMap, finishes, type Finish, type Aperture } from './effects-bake.js'
+import { finishTile, type FinishPack } from './pack-finishes.js'
+import { bakeZone, finishes, type Finish, type Aperture } from './effects-bake.js'
 import { prepareSurface } from './effects-surface.js'
 import { inside } from './layout.js'
 import type { EffectSettings } from './effects.js'
@@ -50,7 +51,7 @@ interface Surface {
 /** Keep only a small working set of per-room maps. Materials shared by two rooms
  * in the source scene cannot share an irradiance uniform. Clone once per room,
  * surface and source material. The original remains owned by release(scene). */
-export function zoneCache(world: World, shared: Record<string, T.IUniform>) {
+export function zoneCache(world: World, shared: Record<string, T.IUniform>, pack?: FinishPack) {
   const surfaces: Surface[] = []
   const resources = new Map<Finish, T.IUniform<T.DataTexture>>()
   const tiles = new Map<string, T.DataTexture>()
@@ -75,7 +76,7 @@ export function zoneCache(world: World, shared: Record<string, T.IUniform>) {
   function tile(finish: Finish) {
     const n = tileSize(finish)
     const key = finish + '/' + n
-    if (!tiles.has(key)) tiles.set(key, finishMap(finish, n))
+    if (!tiles.has(key)) tiles.set(key, finishTile(finish, n, pack))
     return tiles.get(key)!
   }
   function load(room: Room) {

@@ -1,6 +1,6 @@
 # LOFT5
 
-[По-русски](README.ru.md) · Private 0.8.0 · Node.js 22.12+ · WebGL 2
+[По-русски](README.ru.md) · Private 0.9.0 · Node.js 22.12+ · WebGL 2
 
 A first-person runtime for measured interiors. One compact JSON plan defines wall cuts, visible door panels, movement bounds and interactive furniture. Agents can inspect a single item, edit it and check the route without reading the whole engine.
 
@@ -58,7 +58,7 @@ node bin/loft5.mjs validate local/flat/plan.json
 
 ## Agents and diagnostics
 
-Start at [the main skill](skills/loft5/SKILL.md) and open only the relevant one of nine topic guides. Set `LOFT5_HOME` to the absolute checkout path. To connect an MCP client over local stdio, replace both absolute paths below.
+Start at [the main skill](skills/loft5/SKILL.md) and open only the relevant one of sixteen topic guides. Set `LOFT5_HOME` to the absolute checkout path. To connect an MCP client over local stdio, replace both absolute paths below.
 
 ```json
 {"mcpServers":{"loft5":{"command":"node","args":["/path/to/loft5/bin/loft5.mjs","mcp","/path/to/project/home.json"]}}}
@@ -99,9 +99,12 @@ Use a container with nonzero width and height. See [types](src/types.ts) for con
 - **0.5** adds [parametric furniture](docs/collection.md), 90 material variants and [interactive devices](docs/devices.md). Query one group with `catalog kitchen` or list finishes with `catalog materials`.
 - **0.6** adds calibrated tracing, RoomPlan JSON and ASCII DXF import, local photo and video review. PDF needs Poppler and video needs FFmpeg. Verify estimates against measurements.
 - **0.7** adds [Studio](docs/studio.md) with a 2D plan, orbital 3D view, walk mode and undo. Walk mode leaves the editable plan unchanged.
-- **0.8** adds [lighting and atmosphere](docs/lighting.md), [hand contacts](docs/contacts.md), door-based visibility and [asset packing](docs/pack.md). `pack` produces a separate static snapshot for inspection. The live player still generates its own geometry and textures.
+- **0.8** adds [lighting and atmosphere](docs/lighting.md), [hand contacts](docs/contacts.md), door-based visibility and [asset packing](docs/pack.md).
+- **0.9**. In demo-dist open Twin.html for the [offline twin](docs/twin.md) or Architecture.html for a [mezzanine with stairs and a lift](docs/architecture.md). [Building](docs/building.md) connects independent plans. For optional precomputed textures use `preloadFinishes`. Packed geometry remains a separate snapshot. [WebGPU comparison](docs/backend.md).
+- [Author from a brief](docs/agent.md) with `node bin/loft5.mjs compose examples/capture/brief-80.json concept.json`. Check placement omissions and run `node bin/loft5.mjs audit concept.json`.
 
-The [render budget](docs/bench.md) defaults to at most 1920×1080 on desktop and 1280×720 with a coarse pointer. For up to 3840×2160 on desktop choose **High** and **Up to 4K**. In code use `view.configure({ quality: 'high', resolution: 'native' })`. Check `view.stats()` for the actual buffer size. Plans cover a single level of axis-aligned rooms. Custom GLBs require project code.
+
+The [render budget](docs/bench.md) defaults to at most 1920×1080 on desktop and 1280×720 with a coarse pointer. For up to 3840×2160 on desktop choose **High** and **Up to 4K**. In code use `view.configure({ quality: 'high', resolution: 'native' })`. Check `view.stats()` for the actual buffer size. Use polygonal outlines inside each room rectangle. Windows and doors attach to straight outer edges of those rectangles. Custom GLBs require project code.
 
 ## Privacy and licensing
 
