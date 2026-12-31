@@ -1,4 +1,4 @@
-import {decorate} from './collection.js'
+import { decorate } from './collection.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { inside } from './layout.js'
@@ -179,7 +179,8 @@ export function buildScene(world: World) {
     group.userData.zone = plan.rooms.find((r) => inside(obj.at, r))?.id
     group.userData.furniture = obj.id
     group.userData.surface = obj.type === 'sofa' ? 'fabric' : obj.type === 'lamp' ? 'brass' : 'wood'
-    if (obj.type === 'sofa' || obj.type === 'cabinet' || world.devices.stations.has(obj.id)) group.userData.loftId = obj.id
+    if (obj.type === 'sofa' || obj.type === 'cabinet' || world.devices.stations.has(obj.id))
+      group.userData.loftId = obj.id
     updates.push(() => group.position.set(obj.at[0], 0, obj.at[1]))
     scene.add(group)
     const [w, h, d] = obj.size,
@@ -307,12 +308,33 @@ export function buildScene(world: World) {
     })
   }
   batchStatic(scene)
-  const animate=decorate(scene,world)
+  const animate = decorate(scene, world)
   function sync() {
     for (const update of updates) update()
   }
   sync()
   return { scene, sync, props, animate }
+}
+
+// Three r186 caches the physical shading lookup globally. Its dispose
+// listeners keep each WebGLTextures instance (and canvas) alive after a
+// renderer is removed. Release before material properties are discarded.
+// Other renderers lazily re-upload this small lookup on their next draw.
+export function releaseLighting(scene: T.Scene, renderer: T.WebGLRenderer) {
+  let lookup: T.Texture | undefined
+  scene.traverse((node) => {
+    if (lookup || !(node instanceof T.Mesh)) return
+    for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+      if (!(material instanceof T.MeshStandardMaterial)) continue
+      const state = renderer.properties.get(material) as { uniforms?: { dfgLUT?: { value?: T.Texture } } }
+      const candidate = state?.uniforms?.dfgLUT?.value
+      if (candidate?.name === 'DFG_LUT' && candidate instanceof T.DataTexture) {
+        lookup = candidate
+        break
+      }
+    }
+  })
+  lookup?.dispose()
 }
 
 export function release(scene: T.Scene) {

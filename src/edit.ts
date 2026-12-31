@@ -1,3 +1,4 @@
+import type { Ambience } from './portable.js'
 import type { Plan, Furniture, XZ, Room } from './types.js'
 import { footprint, inside, blocked } from './layout.js'
 import { validate } from './validate.js'
@@ -93,18 +94,23 @@ export function passages(p: Plan) {
   }
   return left.size ? 'Проверьте проход в ' + [...left].map((r) => r.id).join(', ') : ''
 }
-export function projectHistory(initial: Plan) {
+export function projectHistory(initial: Plan, ambience: Ambience = { hour: 16, weather: 'clear' }) {
   const issue = problem(initial)
   if (issue) throw Error(issue)
-  const records = [{ plan: structuredClone(initial), name: 'Открытие проекта' }]
+  const records = [{ plan: structuredClone(initial), start: { ...ambience }, name: 'Открытие проекта' }]
   let at = 0
-  function commit(name: string, change: (p: Plan) => void) {
+  function commit(name: string, change: (p: Plan) => void, start: Ambience = records[at].start) {
     const plan = structuredClone(records[at].plan)
     change(plan)
     const issue = problem(plan)
     if (issue) throw Error(issue)
-    if (JSON.stringify(plan) === JSON.stringify(records[at].plan)) return
-    records.splice(++at, records.length, { name, plan })
+    if (
+      JSON.stringify(plan) === JSON.stringify(records[at].plan) &&
+      start.hour === records[at].start.hour &&
+      start.weather === records[at].start.weather
+    )
+      return
+    records.splice(++at, records.length, { name, plan, start: { ...start } })
     if (records.length > 60) {
       records.shift()
       at--
@@ -116,6 +122,9 @@ export function projectHistory(initial: Plan) {
   return {
     commit,
     go,
+    get start() {
+      return { ...records[at].start }
+    },
     get plan() {
       return records[at].plan
     },

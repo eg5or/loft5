@@ -156,7 +156,38 @@ export async function createPhysics(state: World) {
       }
     for (const q of state.props) if (!q.broken && q !== p && !entries.has(q)) add(q)
     const start = state.position
-    const room = plan.rooms.find((r) => inside([start.x, start.z], r)) ?? plan.rooms[0]
+    // On the shared threshold both rectangles contain the player. Follow the
+    // release point through an open doorway, never through an adjacent wall.
+    const startRoom = plan.rooms.find((r) => inside([start.x, start.z], r)) ?? plan.rooms[0]
+    const endRoom = plan.rooms.find((r) => inside([origin.x, origin.z], r))
+    let room = startRoom
+    if (endRoom && startRoom !== endRoom) {
+      for (const door of state.doors) {
+        if (
+          door.progress < 0.999 ||
+          !door.between.includes(startRoom.id) ||
+          !door.between.includes(endRoom.id)
+        )
+          continue
+        const cross = door.alongX ? 1 : 0
+        const from = [start.x, start.z],
+          end = [origin.x, origin.z]
+        const span = end[cross] - from[cross]
+        if (Math.abs(span) < 1e-8) continue
+        const t = (door.at[cross] - from[cross]) / span
+        const along = 1 - cross
+        const side = from[along] + t * (end[along] - from[along])
+        if (
+          t >= -1e-6 &&
+          t <= 1 &&
+          Math.abs(door.at[along] - side) + p.size[along * 2] / 2 <= door.width / 2 &&
+          origin.y + p.size[1] / 2 < door.height
+        ) {
+          room = endRoom
+          break
+        }
+      }
+    }
     const [w, h, d] = p.size
     const clamp = (n: number, u: number, v: number) => Math.max(u, Math.min(v, n))
     p.x = clamp(origin.x, room.at[0] + w * 0.5 + 0.045, room.at[0] + room.size[0] - w * 0.5 - 0.045)

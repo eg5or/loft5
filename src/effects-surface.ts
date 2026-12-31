@@ -25,7 +25,7 @@ const common = `
   uniform vec3 loftSun, loftSky, loftTint, loftReturn;
   uniform vec4 loftRoom, loftFinish, loftWindow, loftInward, loftWear;
   uniform mat4 loftProjection;
-  uniform float loftBeam;
+  uniform float loftBeam,loftScale;
   uniform bool loftIndirect, loftContacts, loftPBR, loftVolume, loftReflection;
 
   float loftLocalLight(vec3 positionInView) {
@@ -113,8 +113,14 @@ const indirect = `
   vec2 zoneUV = clamp((loftPoint.xz - loftRoom.xy) / loftRoom.zw,0.,1.);
   vec4 field = texture2D(loftField,zoneUV);
   if (loftIndirect) {
-    vec3 bounce = loftSky * (.09 + .65 * field.g) + vec3(1.,.51,.19) * field.b * .43;
-    reflectedLight.indirectDiffuse *= .72 + .28 * field.a;
+    vec3 toward=loftWindow.xyz-loftPoint;
+    vec3 incoming=toward*inversesqrt(max(.01,dot(toward,toward)));
+    float skySide=clamp(dot(loftN,incoming),-1.,1.);
+    float directional=loftWindow.w>0.? .67+.59*skySide:1.;
+    vec3 daylight=mix(loftSky,loftTint*min(1.,dot(loftSky,vec3(.2126,.7152,.0722))),.27)*vec3(1.,.927,.852);
+    vec3 bounce = daylight * (.084 + .67 * field.g*directional)*loftScale
+      + vec3(1.,.49,.182) * field.b * .38;
+    reflectedLight.indirectDiffuse *= .62 + .38 * field.a;
     reflectedLight.indirectDiffuse += material.diffuseColor * bounce * loftReturn;
     reflectedLight.indirectSpecular += material.specularColor * bounce * .61;
   }
@@ -124,7 +130,9 @@ const indirect = `
     float gloss = 1. - roughnessFactor;
     float lod = .19 + 6. * roughnessFactor * roughnessFactor;
     vec3 reflection = textureLod(loftMirror,mirrorUV,lod).rgb;
-    float fresnel = .052 + .38 * pow(1. - clamp(dot(geometryViewDir,normal),0.,1.),4.);
+    float fresnel = .052 + .34 * pow(1. - clamp(dot(geometryViewDir,normal),0.,1.),4.);
+    vec2 inset=min(mirrorUV,1.-mirrorUV);
+    fresnel *= smoothstep(.0,.027,min(inset.x,inset.y))*smoothstep(.0,.045,projected.w)*mix(.7,1.,field.a);
     reflectedLight.indirectSpecular += reflection * fresnel * gloss;
   }
   if (loftContacts) {
@@ -145,11 +153,16 @@ export function prepareSurface(
 ) {
   const [pitch, , metal, slope] = finishes[kind]
   const spec = material.userData.finish
-  const finish = new T.Vector4(spec?.period??pitch, slope, spec?.metalness??metal, floor ? 1 : 0)
-  const wear=new T.Vector4(spec?.wear??0,spec?spec.roughness-finishes[kind][1]:0,kind==='wood'?1:0,0)
+  const finish = new T.Vector4(spec?.period ?? pitch, slope, spec?.metalness ?? metal, floor ? 1 : 0)
+  const wear = new T.Vector4(
+    spec?.wear ?? 0,
+    spec ? spec.roughness - finishes[kind][1] : 0,
+    kind === 'wood' ? 1 : 0,
+    0,
+  )
   material.customProgramCacheKey = () => 'loft5/surface'
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, { loftFinish: { value: finish }, loftWear:{value:wear} })
+    Object.assign(shader.uniforms, uniforms, { loftFinish: { value: finish }, loftWear: { value: wear } })
     shader.vertexShader =
       'varying vec3 loftPoint, loftOffset;\n' +
       shader.vertexShader.replace(

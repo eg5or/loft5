@@ -34,10 +34,23 @@ export function headMotion() {
 
 // Set a pixel budget before allocating the first full-size frame buffer.
 // Keep aspect ratio for both portrait and landscape screens.
-export function renderScale(width: number, height: number, dpr: number, touch: boolean, hardware: number) {
+export function renderScale(
+  width: number,
+  height: number,
+  dpr: number,
+  touch: boolean,
+  hardware: number,
+  native = false,
+) {
   const long = Math.max(width, height),
     short = Math.min(width, height)
-  return Math.min(dpr, hardware / long, (touch ? 1280 : 1920) / long, (touch ? 720 : 1080) / short)
+  const mul = native && !touch ? 2 : 1
+  return Math.min(
+    dpr,
+    hardware / long,
+    (touch ? 1280 : 1920 * mul) / long,
+    (touch ? 720 : 1080 * mul) / short,
+  )
 }
 
 // Accumulate deadlines, avoiding a long backlog on wake.

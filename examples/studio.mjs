@@ -1,5 +1,8 @@
+import { propSpecs, addProp, placeProp } from '../src/edit-props.ts'
+import { asPlayer, readWalk, readAmbience, portablePlan } from '../src/portable.ts'
+import atelier from './atelier.json'
 import original from './residence.json'
-import { catalog, materials, mount } from '../src/index.ts'
+import { catalog, materials, mount, printJob, furnish } from '../src/index.ts'
 import { inside, footprint, overlap } from '../src/layout.ts'
 import { projectHistory, editItem, passages, problem } from '../src/edit.ts'
 import { sketch, rooms } from './studio-plan.mjs'
@@ -11,6 +14,7 @@ const node = (tag, text = '') => {
   return n
 }
 const icons = {
+  measure: 'M3 16L16 3L21 8L8 21ZM7 12L10 15M10 9L12 11M13 6L16 9',
   folder: 'M2 19V5H9L11 7H22V19Z M3 11H21',
   down: 'M12 3V16M6 10L12 16L18 10M3 16V21H21V16',
   undo: 'M9 5L3 11L9 17M3 11H15Q21 11 21 18',
@@ -40,6 +44,7 @@ const extra = [
 ]
 const specs = [
   ...catalog,
+  ...propSpecs.map((s) => ({ ...s, asset: 'prop.' + s.kind })),
   ...extra.map(([a, name, ...size]) => ({ name, size, type: 'box', asset: 'appliance.' + a })),
 ]
 const key = 'loft5.studio.1'
@@ -54,10 +59,10 @@ let history = projectHistory(original),
   pid
 const viewport = { zoom: 1, pan: [0, 0] }
 const plan = () => history.plan
-const item = () => plan().objects.find((o) => o.id === active)
+const item = () => plan().objects.find((o) => o.id === active) ?? plan().props?.find((o) => o.id === active)
 const room = () =>
   plan().rooms.find((r) => r.id === active || (item() && inside(item().at, r))) || plan().rooms[0]
-const name = (o) => specs.find((s) => s.asset === o?.asset)?.name || o?.id
+const name = (o) => specs.find((s) => s.asset === (o?.kind ? 'prop.' + o.kind : o?.asset))?.name || o?.id
 const title = (r) => (Object.hasOwn(rooms, r.id) ? rooms[r.id] : r.id)
 function toast(s) {
   clearTimeout(tid)
@@ -65,25 +70,48 @@ function toast(s) {
   $('message').hidden = false
   tid = setTimeout(() => ($('message').hidden = true), 3600)
 }
+let savedRaw = null
+let lockedSession = false
+function failedSave(text) {
+  $('saved').textContent = text
+  $('saved').className = 'off'
+}
 try {
-  const data = JSON.parse(localStorage.getItem(key))
-  if (data) {
-    history = projectHistory(data.plan)
-    if (Number.isFinite(data.hour)) hour = data.hour
-    if (['rain', 'clear', 'snow'].includes(data.weather)) weather = data.weather
-    active = data.active
+  savedRaw = localStorage.getItem(key)
+  if (savedRaw !== null) {
+    const data = JSON.parse(savedRaw)
+    history = projectHistory(data.plan, readAmbience(data))
+    ;({ hour, weather } = history.start)
+    if (typeof data.active === 'string') active = data.active
   }
 } catch {
-  toast('Не удалось восстановить сессию. Открыта исходная квартира')
+  // Retain an unreadable draft. Never replace the only copy with the sample.
+  lockedSession = true
+  if (savedRaw !== null) {
+    const recovery = button('Скачать прежнюю сессию', () =>
+      download(savedRaw, 'application/json', 'LOFT5-recovery.json'),
+    )
+    recovery.id = 'recover'
+    $('right').insertBefore(recovery, $('properties'))
+    toast('Прежнюю сессию можно скачать в свойствах. Автосохранение приостановлено')
+  } else toast('Сохранение недоступно. Скачайте проект в JSON')
 }
 function save() {
+  if (lockedSession) return failedSave('Сохраните копию в JSON')
   try {
-    localStorage.setItem(key, JSON.stringify({ plan: plan(), hour, weather, active }))
+    const raw = JSON.stringify({ plan: plan(), hour, weather, active })
+    if (raw === savedRaw) return
+    if (localStorage.getItem(key) !== savedRaw) {
+      lockedSession = true
+      toast('Проект изменён в другой вкладке. Скачайте текущую копию в JSON')
+      return failedSave('Вкладки расходятся · скачайте JSON')
+    }
+    localStorage.setItem(key, raw)
+    savedRaw = raw
     $('saved').textContent = 'Сохранено локально'
     $('saved').className = ''
   } catch {
-    $('saved').textContent = 'Скачайте копию'
-    $('saved').className = 'off'
+    failedSave('Скачайте копию')
   }
 }
 const close = () => document.querySelectorAll('aside').forEach((el) => el.classList.remove('open'))
@@ -103,6 +131,7 @@ function select(id) {
   save()
 }
 function changed() {
+  ;({ hour, weather } = history.start)
   if (!item() && !plan().rooms.some((r) => r.id === active)) active = room().id
   save()
   if (mode === 'view') stage.refresh()
@@ -114,9 +143,9 @@ function changed() {
     if (msg) toast(msg)
   }, 160)
 }
-function commit(label, fn) {
+function commit(label, fn, start) {
   try {
-    history.commit(label, fn)
+    history.commit(label, fn, start)
     changed()
     return true
   } catch (e) {
@@ -126,21 +155,59 @@ function commit(label, fn) {
   }
 }
 function patch(label, fields) {
-  return commit(label + ' · ' + name(item()), (p) => editItem(p, active, fields))
+  return commit(label + ' · ' + name(item()), (p) => {
+    const i = p.props?.findIndex((o) => o.id === active) ?? -1
+    if (i < 0) return editItem(p, active, fields)
+    const changed = { ...p.props[i], ...fields }
+    p.props[i] = fields.at || fields.size ? placeProp(p, changed, changed.at) : changed
+  })
 }
-const ui = { plan, patch, select, selected: () => active, viewport, hour: () => hour, snap: () => binding }
+const placing = () => $('entry').getAttribute('aria-pressed') === 'true'
+function placeMode(value) {
+  $('entry').setAttribute('aria-pressed', String(value))
+  if (value) toast('Нажмите на свободный пол и потяните в сторону взгляда')
+  else $('message').hidden = true
+  stage?.draw?.()
+}
+function moveEntry(start) {
+  const success = commit('Точка входа', (draft) => {
+    draft.spawn = { ...draft.spawn, ...start }
+    if (problem(draft)) throw Error('Выберите свободное место подальше от стен, дверей и мебели')
+    const warning = passages(draft)
+    if (warning) throw Error(warning)
+  })
+  if (success) {
+    placeMode(false)
+    const target = plan().rooms.find((r) => inside(start.at, r))
+    if (target) select(target.id)
+  }
+}
+$('entry').onclick = () => placeMode(!placing())
+const ui = {
+  plan,
+  patch,
+  select,
+  placing,
+  moveEntry,
+  selected: () => active,
+  viewport,
+  hour: () => hour,
+  snap: () => binding,
+}
 const specGroup = (s) =>
-  s.asset.startsWith('plant.')
-    ? 'Растения'
-    : s.asset.startsWith('appliance.')
-      ? 'Техника'
-      : s.type === 'lamp'
-        ? 'Свет'
-        : s.asset.startsWith('kitchen.')
-          ? 'Кухня'
-          : s.asset.startsWith('bath.')
-            ? 'Ванная'
-            : 'Мебель'
+  s.kind
+    ? 'В руки'
+    : s.asset.startsWith('plant.')
+      ? 'Растения'
+      : s.asset.startsWith('appliance.')
+        ? 'Техника'
+        : s.type === 'lamp'
+          ? 'Свет'
+          : s.asset.startsWith('kitchen.')
+            ? 'Кухня'
+            : s.asset.startsWith('bath.')
+              ? 'Ванная'
+              : 'Мебель'
 const group = $('category')
 for (const section of ['Все предметы', ...new Set(specs.map(specGroup))]) group.add(new Option(section))
 let pictures = new Map()
@@ -176,6 +243,21 @@ function add(spec) {
   } while (
     [...p.objects, ...p.doors, ...p.rooms, ...(p.props ?? []), ...(p.windows ?? [])].some((a) => a.id === id)
   )
+  if (spec.kind) {
+    const preferred = item()?.kind ? undefined : active
+    if (
+      commit('Добавление · ' + spec.name, (draft) => {
+        const added = addProp(draft, spec.kind, id, r, preferred)
+        ;(draft.props ??= []).push(added)
+      })
+    ) {
+      select(id)
+      close()
+      const height = item().y || 0
+      toast(spec.name + (height ? ' · на высоте ' + +(100 * height).toFixed(1) + ' см' : ' · на полу'))
+    }
+    return
+  }
   const { type, size, asset } = spec
   const o = { id, type, asset, size: [...size], at: [0, 0] }
   if (type === 'lamp') o.on = true
@@ -245,18 +327,27 @@ function button(t, fn) {
   b.onclick = fn
   return b
 }
+const sets = [
+  ['living', 'Гостиная'],
+  ['bedroom', 'Спальня'],
+  ['office', 'Кабинет'],
+  ['kitchen', 'Кухня'],
+  ['bath', 'Ванная'],
+]
+let preset = 'living'
 function props() {
   const el = $('properties'),
     p = plan(),
     r = room(),
     o = item()
-  $('projectName').textContent = p.id === 'residence-01' ? 'Residence 01' : p.id || 'Мой проект'
+  $('projectName').textContent =
+    p.id === 'residence-01' ? 'Residence 01' : p.id === 'atelier-01' ? 'Atelier 01' : p.id || 'Мой проект'
   $('meta').textContent =
     p.rooms.reduce((a, b) => a + b.size[0] * b.size[1], 0).toFixed(1) +
     ' м²  ·  ' +
     p.rooms.length +
     ' зон  ·  ' +
-    p.objects.length +
+    (p.objects.length + (p.props?.length || 0)) +
     ' объектов'
   $('stats').textContent = title(r) + (o ? '  /  ' + name(o) : '')
   $('undo').disabled = !history.index
@@ -280,6 +371,31 @@ function props() {
       p.rooms.map((r) => [r.id, title(r)]),
     ),
   )
+  if (!o || !p.objects.length) {
+    const arrange = button('Расставить мебель', () => {
+      let result
+      const ok = commit('Расстановка · ' + sets.find(([key]) => key === preset)[1], (draft) => {
+        result = furnish(draft, r.id, preset)
+        Object.assign(draft, result.plan)
+      })
+      if (ok) {
+        select(result.objects[0])
+        close()
+        const count = result.objects.length + result.props.length
+        toast(
+          'Добавлено предметов · ' +
+            count +
+            (result.skipped.length ? ' · Не хватило места для ' + result.skipped.length : '') +
+            ' · Можно отменить',
+        )
+      }
+    })
+    arrange.id = 'furnish'
+    el.append(
+      field('Назначение комнаты', 'select', preset, (v) => (preset = v), sets),
+      arrange,
+    )
+  }
   if (o) {
     el.append(sec(name(o)))
     const dims = (k, labels) =>
@@ -298,13 +414,18 @@ function props() {
     el.append(dims('at', ['X, см', 'Z, см']), dims('size', ['Ш, см', 'В, см', 'Г, см']))
     el.append(
       row(
-        field(
-          'Поворот',
-          'select',
-          o.yaw || 0,
-          (v) => patch('Поворот', { yaw: +v }),
-          [0, 90, 180, 270].map((x) => [x, x + '°']),
-        ),
+        o.kind
+          ? field('Опора, см', 'number', +((o.y || 0) * 100).toFixed(1), () => {}, {
+              readOnly: true,
+              title: 'Определяется по поверхности под предметом',
+            })
+          : field(
+              'Поворот',
+              'select',
+              o.yaw || 0,
+              (v) => patch('Поворот', { yaw: +v }),
+              [0, 90, 180, 270].map((x) => [x, x + '°']),
+            ),
         field(
           'Оттенок',
           'color',
@@ -313,7 +434,59 @@ function props() {
         ),
       ),
     )
-    if (o.asset?.startsWith('plant.'))
+    if (o.kind) {
+      const note = node('p', 'Перетащите на стол, тумбу или пол. В прогулке предмет можно взять в руки.')
+      note.className = 'prop-note'
+      el.append(note)
+      const update = (label, extra) => patch(label, { components: { ...o.components, ...extra } })
+      if (o.kind === 'mug' || o.kind === 'bottle') {
+        const mug = o.kind === 'mug',
+          value = o.components?.LiquidContainer,
+          cfg = value && typeof value === 'object' ? value : {},
+          max = cfg.capacityML ?? (mug ? 350 : 750),
+          ml = Math.min(max, cfg.volumeML ?? (mug ? 240 : 595)),
+          fill = (part) => update('Содержимое', { LiquidContainer: { ...cfg, ...part } })
+        el.append(
+          field('Напиток', 'select', cfg.liquid ?? (mug ? 'coffee' : 'water'), (v) => fill({ liquid: v }), [
+            ['water', 'Вода'],
+            ['tea', 'Чай'],
+            ['coffee', 'Кофе'],
+            ['juice', 'Сок'],
+          ]),
+          row(
+            field(
+              'Объём, мл',
+              'number',
+              max,
+              (capacityML) => fill({ capacityML, volumeML: Math.min(capacityML, ml) }),
+              { min: 1, max: 10000, required: true },
+            ),
+            field('Налито, мл', 'number', ml, (volumeML) => fill({ volumeML }), {
+              min: 0,
+              max,
+              required: true,
+            }),
+          ),
+          field('Может разбиться', 'checkbox', o.components?.Breakable ?? p.style === 'residence', (v) =>
+            update('Прочность', { Breakable: v }),
+          ),
+        )
+        if (!mug)
+          el.append(field('Крышка закрыта', 'checkbox', cfg.sealed !== false, (sealed) => fill({ sealed })))
+      }
+      if (o.kind === 'book') {
+        const data = o.components?.Readable
+        el.append(
+          field(
+            'Текст книги · только в JSON',
+            'text',
+            typeof data === 'string' ? data : (data?.text ?? ''),
+            (v) => update('Текст книги', { Readable: v || true }),
+            { maxLength: 600, placeholder: 'До 600 знаков' },
+          ),
+        )
+      }
+    } else if (o.asset?.startsWith('plant.'))
       el.append(
         field(
           'Вид растения',
@@ -336,17 +509,33 @@ function props() {
           [['', 'Исходный'], ...materials.map((m) => [m.key, m.name])],
         ),
       )
-    el.append(
-      field('Износ · ' + Math.round((o.wear || 0) * 100) + '%', 'range', (o.wear || 0) * 100, (v) =>
-        patch('Износ', { wear: v / 100 }),
-      ),
-    )
+    if (o.asset && !o.asset.startsWith('appliance.')) {
+      el.append(
+        field(
+          'Износ · ' + Math.round(100 * (o.wear || 0)) + '%',
+          'range',
+          Math.round(100 * (o.wear || 0)),
+          (v) => patch('Износ', { wear: v / 100 }),
+        ),
+      )
+      if (o.type === 'sofa' && o.asset !== 'bed.platform')
+        el.append(
+          field('Подушки', 'number', o.pillows || 0, (v) => patch('Подушки', { pillows: v }), {
+            min: 0,
+            max: Math.min(12, Math.floor(o.size[0] / 0.52)),
+            required: true,
+          }),
+        )
+      if (o.type === 'sofa' || o.asset === 'bed.platform')
+        el.append(field('Плед', 'checkbox', !!o.blanket, (v) => patch('Плед', { blanket: v })))
+    }
     if (o.type === 'lamp')
       el.append(field('Свет включён', 'checkbox', o.on !== false, (v) => patch('Свет', { on: v })))
     el.append(
       button('Удалить предмет', () =>
         commit('Удаление · ' + name(o), (p) => {
-          p.objects = p.objects.filter((x) => x.id !== o.id)
+          if (o.kind) p.props = p.props.filter((x) => x.id !== o.id)
+          else p.objects = p.objects.filter((x) => x.id !== o.id)
         }),
       ),
     )
@@ -372,31 +561,26 @@ function props() {
       (v) => commit('Наполнение', (p) => (p.clutter = v / 100)),
     ),
     field(
-      'Время · ' + String(hour).padStart(2, '0') + ':00',
+      'Время · ' +
+        String(Math.floor(hour)).padStart(2, '0') +
+        ':' +
+        String(Math.floor((hour % 1) * 60)).padStart(2, '0'),
       'range',
       hour,
-      (v) => {
-        hour = v
-        changed()
-      },
-      { max: 23 },
+      (v) => commit('Время суток', () => {}, { hour: v, weather }),
+      { max: 23.75, step: 0.25 },
     ),
-    field(
-      'Погода в прогулке',
-      'select',
-      weather,
-      (v) => {
-        weather = v
-        save()
-      },
-      [
-        ['clear', 'Ясно'],
-        ['rain', 'Дождь'],
-        ['snow', 'Снег'],
-      ],
-    ),
+    field('Погода в прогулке', 'select', weather, (v) => commit('Погода', () => {}, { hour, weather: v }), [
+      ['clear', 'Ясно'],
+      ['rain', 'Дождь'],
+      ['snow', 'Снег'],
+    ]),
     field('Привязки · 5 см', 'checkbox', binding, (v) => (binding = v)),
-    button('Исходная квартира', () => replace(original)),
+    sec('Шаблоны проектов'),
+    row(
+      button('Residence 01', () => replace(original)),
+      button('Atelier 01', () => replace(atelier)),
+    ),
   )
 }
 function go(i) {
@@ -405,12 +589,16 @@ function go(i) {
 }
 $('undo').onclick = () => go(history.index - 1)
 $('redo').onclick = () => go(history.index + 1)
-function replace(data) {
-  const ok = commit('Загрузка проекта', (p) => {
-    for (const k of Object.keys(p)) delete p[k]
-    for (const [k, v] of Object.entries(structuredClone(data)))
-      if (!['__proto__', 'constructor', 'prototype'].includes(k)) p[k] = v
-  })
+function replace(data, start) {
+  const ok = commit(
+    'Загрузка проекта',
+    (p) => {
+      for (const k of Object.keys(p)) delete p[k]
+      for (const [k, v] of Object.entries(structuredClone(data)))
+        if (!['__proto__', 'constructor', 'prototype'].includes(k)) p[k] = v
+    },
+    start,
+  )
   if (ok) {
     viewport.pan = [0, 0]
     viewport.zoom = 1
@@ -418,31 +606,74 @@ function replace(data) {
     modeTo('plan')
     close()
   }
+  return ok
 }
+async function trace(file = null) {
+  close()
+  try {
+    const { openTrace } = await import('./studio-trace.mjs')
+    await openTrace(file, replace)
+  } catch (e) {
+    toast(e.message)
+  }
+}
+$('trace').onclick = () => trace()
 $('open').onclick = () => $('file').click()
 $('file').onchange = async (e) => {
   const file = e.target.files[0]
   if (!file) return
   try {
-    if (file.size > 5000000) throw Error('Размер файла превышает 5 МБ')
-    const data = JSON.parse(await file.text())
-    projectHistory(data)
-    replace(data)
+    if (/\.(png|jpe?g|svg|webp)$/i.test(file.name)) return await trace(file)
+    if (file.size > 9000000) throw Error('Размер файла превышает 9 МБ')
+    const data = readWalk(await file.text())
+    replace(data.plan, data.start)
   } catch (e) {
     toast('Ошибка файла · ' + e.message)
   } finally {
     e.target.value = ''
   }
 }
-$('export').onclick = () => {
-  const link = node('a'),
-    url = URL.createObjectURL(new Blob([JSON.stringify(plan(), null, 2)], { type: 'application/json' }))
-  link.href = url
-  link.download = (plan().id || 'loft5') + '.json'
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1200)
+function download(text, type, filename) {
+  const a = node('a'),
+    url = URL.createObjectURL(new Blob([text], { type }))
+  a.href = url
+  a.download = filename.replace(/[?%*:"<>|/\\]/g, '-')
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 4000)
+}
+$('export').onclick = () =>
+  download(JSON.stringify(plan(), null, 2), 'application/json', (plan().id || 'loft5') + '.json')
+
+async function playerSource() {
+  const encoded = $('playerTemplate')?.textContent
+  if (!encoded) {
+    // The development server provides this file after npm run build.
+    const response = await fetch('/dist/player.html', { credentials: 'omit' })
+    if (!response.ok) throw Error('Сначала выполните npm run build')
+    return response.text()
+  }
+  const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))
+  const decoded = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+  return new Response(decoded).text()
+}
+$('player').onclick = async () => {
+  const b = $('player')
+  b.disabled = true
+  try {
+    const snapshot = portablePlan(plan()),
+      start = hour,
+      sky = weather
+    const html = asPlayer(await playerSource(), snapshot, start, sky)
+    download(html, 'text/html;charset=utf-8', 'LOFT5-Walk.html')
+  } catch (e) {
+    toast(e.message)
+  } finally {
+    b.disabled = false
+  }
 }
 document.addEventListener('keydown', (e) => {
+  if (document.querySelector('dialog[open]')) return
+  if (e.code === 'Escape' && placing()) placeMode(false)
   if (mode === 'walk' || /INPUT|SELECT/.test(e.target.tagName) || !(e.ctrlKey || e.metaKey)) return
   const k =
     e.code === 'KeyZ'
@@ -473,17 +704,77 @@ const verbs = {
 }
 function walk() {
   const host = $('stage')
-  const game = mount(host, plan(), {
+  const bar = node('div')
+  bar.id = 'walkActions'
+  const touch = matchMedia('(pointer:coarse)').matches
+  let game,
+    sound = false,
+    heldId = null
+  function shortcuts() {
+    const held = game.world.player.held
+    heldId = held?.id || null
+    const actions = held
+      ? [
+          ['inspect', 'R', 'Осмотр'],
+          ['drop', 'Q', 'Уронить'],
+          ['throw', 'P', 'Бросить'],
+        ]
+      : [
+          ['crouch', '', 'Присесть'],
+          ['jump', '', 'Прыжок'],
+        ]
+    if (held && game.world.devices.things.has(held.id)) {
+      const verb = { mug: 'Выпить', bottle: 'Крышка', camera: 'Снять', book: 'Листать', box: 'Огонь' }[
+        held.kind
+      ]
+      if (verb) actions.unshift(['activate', 'F', verb])
+    }
+    bar.replaceChildren()
+    for (const [cmd, key, text] of actions) {
+      if (!touch && !key) continue
+      const b = button(touch ? text : key + ' · ' + text, () => {
+        game.action(cmd)
+        game.renderer.domElement.focus({ preventScroll: true })
+      })
+      b.dataset.action = cmd
+      bar.append(b)
+    }
+    const audio = button(sound ? 'Звук вкл.' : 'Включить звук', () => {
+      sound = !sound
+      game.configure({ muted: !sound })
+      shortcuts()
+      game.renderer.domElement.focus({ preventScroll: true })
+    })
+    audio.setAttribute('aria-pressed', String(sound))
+    bar.append(audio)
+  }
+  game = mount(host, plan(), {
     storageKey: false,
+    plugins: plan()
+      .objects.filter((o) => o.asset === 'appliance.printer')
+      .map((o) =>
+        printJob(o.id, 45, (progress) => {
+          if (progress >= 1) toast('Деталь готова')
+        }),
+      ),
     hour,
     weather,
-    onTarget: (t) => ($('use').textContent = t ? 'E · ' + verbs[t.action] : ''),
+    onTarget: (t) => {
+      $('use').textContent = t ? (touch ? '' : 'E · ') + verbs[t.action] : ''
+      if (game && (game.world.player.held?.id || null) !== heldId) shortcuts()
+    },
     onMessage: toast,
   })
   const pad = node('button', '✥')
   pad.id = 'joystick'
   pad.setAttribute('aria-label', 'Перемещение')
-  host.append(pad)
+  host.append(pad, bar)
+  shortcuts()
+  $('use').onclick = () => {
+    game.use()
+    game.renderer.domElement.focus({ preventScroll: true })
+  }
+  game.renderer.domElement.focus({ preventScroll: true })
   const motion = (e) => {
     const r = pad.getBoundingClientRect()
     game.move((r.top + r.height / 2 - e.clientY) / 42, (e.clientX - r.left - r.width / 2) / 42)
@@ -503,13 +794,15 @@ function walk() {
     dispose() {
       clearInterval(stat)
       game.dispose()
-      game.renderer.forceContextLoss()
       pad.remove()
+      bar.remove()
+      $('use').onclick = null
       $('use').textContent = ''
     },
   }
 }
 function modeTo(next) {
+  if (placing()) placeMode(false)
   stage?.dispose()
   stage = null
   close()
@@ -522,7 +815,9 @@ function modeTo(next) {
   $('zoom').hidden = mode !== 'plan'
   $('cross').hidden = !playing
   $('hint').textContent = playing
-    ? 'WASD · движение   /   E · действие   /   Esc · курсор'
+    ? matchMedia('(pointer:coarse)').matches
+      ? 'Слева движение · справа обзор'
+      : 'WASD · движение   /   E · действие   /   Esc · курсор'
     : mode === 'view'
       ? 'Вращайте вид мышью · колесо меняет масштаб'
       : 'Выберите предмет и перетащите · Alt отключает сетку'

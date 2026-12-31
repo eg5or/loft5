@@ -11,14 +11,27 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, basename, join } from 'node:path'
-import { compile, validate } from '../dist/index.js'
+import { compile, validate, furnish } from '../dist/index.js'
 import { inside } from '../dist/layout.js'
 
 const fields = {
   rooms: ['at', 'size', 'wall', 'floor', 'floorType'],
   doors: ['at', 'between', 'width', 'open'],
-  objects: ['at', 'size', 'type', 'yaw', 'color', 'on', 'climbable','asset','material','wear','pillows','blanket'],
-  props: ['at', 'size', 'kind', 'y', 'mass', 'color', 'friction', 'bounce','components','material'],
+  objects: [
+    'at',
+    'size',
+    'type',
+    'yaw',
+    'color',
+    'on',
+    'climbable',
+    'asset',
+    'material',
+    'wear',
+    'pillows',
+    'blanket',
+  ],
+  props: ['at', 'size', 'kind', 'y', 'mass', 'color', 'friction', 'bounce', 'components', 'material'],
   windows: ['room', 'side', 'offset', 'width', 'sill', 'height'],
 }
 const entries = (plan) => Object.keys(fields).flatMap((key) => plan[key] ?? [])
@@ -41,29 +54,7 @@ export function checked(plan) {
   return plan
 }
 
-export function importPlan(source) {
-  let text = source.trim()
-  if (text.startsWith('<')) {
-    const script = text.match(/<script\b[^>]*\sid=["']plan["'][^>]*>(.*?)<\/script>/is)
-    if (!script) throw Error('Expected a LOFT5 HTML export with embedded plan')
-    text = script[1]
-  }
-  const plan = JSON.parse(text)
-  const scale = plan?.units === 'cm' ? 100 : plan?.units === 'mm' ? 1000 : 1
-  if (scale !== 1) {
-    for (const item of [plan.spawn, ...entries(plan)]) {
-      for (const key of ['at', 'size']) {
-        if (Array.isArray(item?.[key]))
-          item[key] = item[key].map((n) => (typeof n === 'number' ? n / scale : n))
-      }
-      for (const key of ['width', 'y', 'offset', 'height', 'sill'])
-        if (typeof item?.[key] === 'number') item[key] /= scale
-    }
-    if (typeof plan.height === 'number') plan.height /= scale
-    plan.units = 'm'
-  }
-  return checked(plan)
-}
+export { readPlan as importPlan } from '../dist/portable.js'
 
 export function inspect(plan, id) {
   if (id === undefined) {
@@ -144,6 +135,32 @@ export function project(file) {
       throw Error('Expected a non-empty patch using ' + fields[list].join(', '))
     const item = plan[list].find((item) => item.id === id)
     Object.assign(item, patch)
+    return { ok: true, id, revision: save(plan, revision) }
+  }
+  function arrange(room, role, revision) {
+    const current = read()
+    if (revision !== undefined && current.revision !== revision)
+      throw Error('Stale revision. Inspect the scene again.')
+    const { plan, objects, props, skipped } = furnish(current.plan, room, role)
+    const added = new Set([...objects, ...props])
+    // Return only this proposal, not project metadata or previously placed items.
+    const items = [...plan.objects, ...(plan.props ?? [])]
+      .filter((o) => added.has(o.id))
+      .map((o) => ({
+        id: o.id,
+        model: o.asset ?? o.kind,
+        at: o.at,
+        ...(o.kind ? { y: o.y } : { yaw: o.yaw ?? 0 }),
+      }))
+    return {
+      ok: true,
+      items,
+      skipped,
+      applied: revision !== undefined,
+      revision: revision === undefined ? current.revision : save(plan, revision),
+    }
+  }
+  function save(plan, revision) {
     const data = JSON.stringify(checked(plan), null, 2) + '\n'
     if (Buffer.byteLength(data) > 16 * 1024 ** 2) throw Error('Edited plan exceeds 16 MiB')
     const temp = join(root, '.loft5-' + randomUUID())
@@ -160,7 +177,7 @@ export function project(file) {
       unlinkSync(temp)
       throw error
     }
-    return { ok: true, id, revision: createHash('sha256').update(data).digest('hex') }
+    return createHash('sha256').update(data).digest('hex')
   }
-  return { read, edit }
+  return { read, edit, arrange }
 }

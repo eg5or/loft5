@@ -3,6 +3,9 @@ import { snap } from '../src/edit.ts'
 
 export const rooms = {
   living: 'Гостиная',
+  salon: 'Зал',
+  workshop: 'Мастерская',
+  sunroom: 'Лоджия',
   loggia: 'Лоджия',
   hall: 'Холл',
   bath: 'Ванная',
@@ -212,9 +215,50 @@ export function sketch(host, ui) {
       }
       c.restore()
     }
+    // Carry the preview along with its support while dragging the furniture.
+    const support = drag?.item && !drag.item.kind ? footprint(drag.item) : null
+    for (const o of p.props ?? []) {
+      let center = o.at
+      if (drag?.id === o.id) center = drag.pos
+      else if (
+        support &&
+        Math.abs((o.y || 0) - drag.item.size[1]) < 0.001 &&
+        Math.abs(o.at[0] - support.x) <= support.width / 2 &&
+        Math.abs(o.at[1] - support.z) <= support.depth / 2
+      )
+        center = o.at.map((x, i) => x + drag.pos[i] - drag.item.at[i])
+      const [x, z] = normal(...center),
+        w = Math.max(7, o.size[0] * scale),
+        d = Math.max(7, o.size[2] * scale),
+        round = ['bottle', 'mug', 'box'].includes(o.kind)
+      if (ui.selected() === o.id)
+        rect(x - w / 2 - 3, z - d / 2 - 3, w + 6, d + 6, round ? 40 : 4, '#fff6d8', '#c85e12', 2)
+      rect(x - w / 2, z - d / 2, w, d, round ? 40 : 1, o.color || '#403631', '#fffefa', 1.2)
+      if (o.kind === 'camera') rect(x - w * 0.2, z - d * 0.62, w * 0.4, d * 0.35, 1, '#615f5b')
+      if (o.kind === 'mug') rect(x + w * 0.23, z - d * 0.14, w * 0.29, d * 0.32, 1, '', '#fffdf4', 1.2)
+    }
     c.save()
-    c.translate(...normal(...p.spawn.at))
-    c.rotate(((p.spawn.yaw || 0) * Math.PI) / 180)
+    const start = drag?.start && ui.placing() ? drag.start : p.spawn
+    c.translate(...normal(...start.at))
+    c.rotate(((start.yaw || 0) * Math.PI) / 180)
+    if (ui.placing()) {
+      const r = Math.max(54, Math.min(138, scale * 1.6))
+      c.beginPath()
+      c.moveTo(0, 0)
+      c.arc(0, 0, r, -Math.PI * 0.71, -Math.PI * 0.29)
+      c.closePath()
+      const beam = c.createRadialGradient(0, 0, 3, 0, 0, r)
+      beam.addColorStop(0, '#006c62aa')
+      beam.addColorStop(1, '#117f7308')
+      c.fillStyle = beam
+      c.fill()
+      c.beginPath()
+      c.moveTo(0, -12)
+      c.lineTo(0, -r)
+      c.lineWidth = 1.5
+      c.strokeStyle = '#236959'
+      c.stroke()
+    }
     c.beginPath()
     c.moveTo(0, -11)
     c.lineTo(8, 8)
@@ -229,19 +273,38 @@ export function sketch(host, ui) {
     c.restore()
     document.getElementById('fit').textContent = Math.round(v.zoom * 100) + '%'
   }
-  const at = (pt) =>
-    ui.plan().objects.find((o) => {
-      const b = footprint(o)
-      return Math.abs(b.x - pt[0]) <= b.width / 2 && Math.abs(b.z - pt[1]) <= b.depth / 2
-    })
+  const at = (pt) => {
+    let best,
+      nearest = Infinity
+    for (const o of ui.plan().props ?? []) {
+      const dx = Math.abs(o.at[0] - pt[0]),
+        dz = Math.abs(o.at[1] - pt[1])
+      if (dx > Math.max(6 / scale, o.size[0] / 2) || dz > Math.max(6 / scale, o.size[2] / 2)) continue
+      const distance = dx * dx + dz * dz
+      if (distance < nearest) {
+        nearest = distance
+        best = o
+      }
+    }
+    return (
+      best ??
+      ui.plan().objects.find((o) => {
+        const b = footprint(o)
+        return Math.abs(b.x - pt[0]) <= b.width / 2 && Math.abs(b.z - pt[1]) <= b.depth / 2
+      })
+    )
+  }
   canvas.onpointerdown = (e) => {
     if (drag || e.button !== 0) return
     const p = coord(e),
-      item = at(p),
+      item = ui.placing() ? null : at(p),
       r = ui.plan().rooms.find((r) => inside(p, r))
     canvas.setPointerCapture(e.pointerId)
     drag = {
       id: item?.id,
+      start: ui.placing()
+        ? { at: p.map((x) => Math.round(x * 100) / 100), yaw: ui.plan().spawn.yaw }
+        : undefined,
       click: p,
       pt: [e.clientX, e.clientY],
       pan: v.pan,
@@ -256,7 +319,7 @@ export function sketch(host, ui) {
   canvas.onpointermove = (e) => {
     const p = coord(e)
     if (!drag) {
-      canvas.style.cursor = at(p) ? 'grab' : 'default'
+      canvas.style.cursor = ui.placing() ? 'crosshair' : at(p) ? 'grab' : 'default'
       return
     }
     if (drag.pointer !== e.pointerId) return
@@ -264,18 +327,23 @@ export function sketch(host, ui) {
       z = e.clientY - drag.pt[1]
     if (!drag.moved && Math.hypot(x, z) < 4) return
     drag.moved = true
-    if (drag.item) {
+    if (drag.start) drag.start.yaw = Math.round((Math.atan2(x, -z) * 180) / Math.PI)
+    else if (drag.item) {
       const pos = drag.item.at.map((v, i) => v + p[i] - drag.click[i])
       const r = ui.plan().rooms.find((r) => inside(pos, r)) || drag.room
-      drag.pos = snap(r, drag.item, pos, ui.snap() && !e.altKey ? 0.05 : 0)
+      drag.pos = drag.item.kind
+        ? pos.map((v) => Math.round(v * 100) / 100)
+        : snap(r, drag.item, pos, ui.snap() && !e.altKey ? 0.05 : 0)
     } else v.pan = [drag.pan[0] + x, drag.pan[1] + z]
     draw()
   }
   canvas.onpointerup = (e) => {
     if (!drag || drag.pointer !== e.pointerId) return
-    const { id, moved, pos, room } = drag
+    const { id, moved, pos, room, start } = drag
     drag = null
-    if (id && moved) ui.patch('Перемещение', { at: pos })
+    if (start) {
+      if (ui.placing()) ui.moveEntry(start)
+    } else if (id && moved) ui.patch('Перемещение', { at: pos })
     else if (!id && !moved && room) ui.select(room.id)
     draw()
   }

@@ -345,6 +345,7 @@ export function compile(data: unknown) {
     plan,
     walls,
     colliders,
+    furniture,
     props,
     devices,
     player,

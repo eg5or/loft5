@@ -1,8 +1,9 @@
-import {devices} from './devices.js'
+import { roomDraw } from './portals.js'
+import { devices } from './devices.js'
 import * as T from 'three'
 import { carryClearance } from './clearance.js'
 import { compile } from './world.js'
-import { buildScene, pick, release } from './scene.js'
+import { buildScene, pick, release, releaseLighting } from './scene.js'
 import { inside } from './layout.js'
 import { placement } from './furniture.js'
 import { frameClock, renderScale } from './motion.js'
@@ -44,7 +45,8 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const autoTier = navigator.hardwareConcurrency <= 3 ? 'low' : touch ? 'medium' : 'high'
   const adaptive = qualityController(autoTier)
-  let mode = options.quality ?? 'auto'
+  let mode = options.quality ?? 'auto',
+    resolution = options.resolution ?? 'balanced'
   const config: EffectSettings = {
     quality: mode === 'auto' ? autoTier : mode,
     weather: options.weather ?? 'clear',
@@ -59,9 +61,10 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
     indirect: options.indirect ?? true,
   }
   const constrain = carryClearance(world, camera.position)
-  const avatar = createBody(scene, camera)
+  const avatar = createBody(scene, camera, world)
   const effects = createEffects(renderer, scene, camera, world)
-  const systems=devices(scene,world,props,report,options.plugins)
+  const systems = devices(scene, world, props, report, options.plugins)
+  const portal = roomDraw(scene, world)
   const { spawn } = plan
   let yaw = spawn.yaw,
     pitch = spawn.pitch ?? -6
@@ -83,6 +86,7 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
     fromX = p.x,
     fromZ = p.z,
     reachUntil = 0,
+    reachId = '',
     crouchLock = false
   const reach = new T.Vector3(),
     pointer = new T.Vector2(),
@@ -115,12 +119,13 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
   }
   function configure(settings: Settings) {
     if (disposed) return
+    if (settings.resolution) resolution = settings.resolution
     if (settings.quality) {
       mode = settings.quality
       config.quality = mode === 'auto' ? autoTier : mode
       adaptive.reset(config.quality)
-      resize()
     }
+    if (settings.resolution || settings.quality) resize()
     for (const k of [
       'exposure',
       'volume',
@@ -164,6 +169,7 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
       seated: seat,
       squeeze: player.squeeze,
       reduced: reduced.matches,
+      reachId,
       reach: performance.now() < reachUntil ? reach : undefined,
       held: item
         ? {
@@ -197,7 +203,7 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
     if (!Number.isFinite(x) || !Number.isFinite(y)) return
     if (inspect) {
       handYaw = (handYaw + x) % 360
-      const range=player.held?.kind==='mug'||player.held?.kind==='bottle'?170:85
+      const range = player.held?.kind === 'mug' || player.held?.kind === 'bottle' ? 170 : 85
       handPitch = T.MathUtils.clamp(handPitch + y, -range, range)
     } else {
       yaw = player.seat ? T.MathUtils.clamp(yaw + x, seatYaw - 88, seatYaw + 88) : (yaw + x) % 360
@@ -324,7 +330,8 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
         const hit = ray.intersectObjects(scene.children, true).find((h) => h.object.visible)
         if (hit) {
           reach.copy(hit.point)
-          reachUntil = performance.now() + 285
+          reachId = target.id
+          reachUntil = performance.now() + (target.action === 'open' || target.action === 'close' ? 560 : 285)
         }
       }
     }
@@ -336,7 +343,7 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
   }
   function action(name: string) {
     if (disposed) return false
-    if(name==='activate')return !busy && systems.action()
+    if (name === 'activate') return !busy && systems.action()
     if (name === 'use') return use()
     if (name === 'reset') return saves?.reset() ?? false
     if (name === 'jump') return player.seat ? use() : world.jump()
@@ -390,7 +397,8 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
         if (e.metaKey || e.altKey || (e.ctrlKey && e.key !== 'Control')) return
         const command = (
           {
-            KeyE: 'use', KeyF:'activate',
+            KeyE: 'use',
+            KeyF: 'activate',
             KeyR: 'inspect',
             KeyG: 'place',
             KeyQ: 'drop',
@@ -482,8 +490,17 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
       h = Math.max(container.clientHeight, 1)
     const budget = config.quality === 'low' ? 0.65 : config.quality === 'medium' ? 0.84 : 1
     const ratio =
-      budget * renderScale(w, h, window.devicePixelRatio || 1, touch, renderer.capabilities.maxTextureSize)
-    renderer.setDrawingBufferSize(w, h, ratio)
+      budget *
+      renderScale(
+        w,
+        h,
+        window.devicePixelRatio || 1,
+        touch,
+        renderer.capabilities.maxTextureSize,
+        resolution === 'native' && config.quality === 'high',
+      )
+    if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio))
+      renderer.setDrawingBufferSize(w, h, ratio)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
   }
@@ -529,10 +546,10 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
     physics?.step(elapsed)
     sync()
     pose(dt)
-    animate(dt,camera)
-    systems.step(dt,camera,config.muted)
+    animate(dt, camera)
+    systems.step(dt, camera, config.muted)
     effects.update(dt, config)
-    effects.render()
+    effects.render(options.portals===false?undefined:portal)
     systems.afterRender(canvas)
     if (options.onTarget && now >= scan) {
       scan = now + (active ? 66 : 170)
@@ -563,18 +580,34 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
     controller.abort()
     observer.disconnect()
     if (locked()) document.exitPointerLock()
+    releaseLighting(scene,renderer)
     physics?.dispose()
     systems.dispose()
     avatar.dispose()
     effects.dispose()
     release(scene)
+    const gl = renderer.getContext()
+    const releaseContext = gl.isContextLost() ? null : gl.getExtension('WEBGL_lose_context')
     renderer.dispose()
+    // mount owns both the canvas and its context. Dropping the node alone leaves
+    // old contexts alive long enough to evict a different scene in Chromium.
+    releaseContext?.loseContext()
     canvas.remove()
   }
   function stats() {
     const { calls, triangles } = renderer.info.render
     const { textures, geometries } = renderer.info.memory
-    return { fps, quality: config.quality, calls, triangles, textures, geometries }
+    return {
+      fps,
+      quality: config.quality,
+      calls,
+      triangles,
+      textures,
+      geometries,
+      hidden: portal.count,
+      width: canvas.width,
+      height: canvas.height,
+    }
   }
   return { scene, camera, renderer, world, move, look, use, dispose, poseAt, action, configure, stats }
 }

@@ -87,6 +87,8 @@ export interface Target {
 }
 export type Quality = 'low' | 'medium' | 'high'
 export interface Settings {
+  /** Optional 4K limit on fine-pointer desktops in High quality. */
+  resolution?: 'balanced' | 'native'
   quality?: Quality | 'auto'
   weather?: 'clear' | 'rain' | 'snow'
   hour?: number
@@ -100,6 +102,8 @@ export interface Settings {
   contacts?: boolean
 }
 export interface MountOptions extends Settings {
+  /** Disable to compare identical camera paths without door occlusion. */
+  portals?: boolean
   plugins?: import('./devices.js').DevicePlugin[]
   storageKey?: string | false
   onMessage?: (message: string) => void
@@ -117,6 +121,9 @@ export interface Runtime {
     triangles: number
     textures: number
     geometries: number
+    hidden: number
+    width: number
+    height: number
   }
   poseAt(x: number, z: number, yaw: number, pitch: number): boolean
   action(name: string): boolean

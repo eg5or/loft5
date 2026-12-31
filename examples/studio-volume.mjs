@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { compile } from '../src/world.ts'
-import { buildScene, release } from '../src/scene.ts'
+import { buildScene, release, releaseLighting } from '../src/scene.ts'
 import { devices } from '../src/devices.ts'
 import { inside } from '../src/layout.ts'
 import { bounds } from './studio-plan.mjs'
@@ -15,6 +15,7 @@ function sceneFor(plan) {
   system.step(0, eye, true)
   return {
     scene,
+    props,
     dispose() {
       system.dispose()
       release(scene)
@@ -23,14 +24,19 @@ function sceneFor(plan) {
 }
 export function illustrations(list) {
   const pictures = new Map()
-  const objects = list.map(({ size, asset, type }, i) => ({
-    id: 'm' + i,
-    asset,
-    type,
-    size,
-    at: [(i % 8) * 5, Math.floor(i / 8) * 5],
-  }))
-  const { scene, dispose } = sceneFor({
+  const objects = [],
+    props = []
+  list.forEach(({ size, asset, type, color, kind }, i) => {
+    const base = { id: 'm' + i, size, at: [(i % 8) * 5, Math.floor(i / 8) * 5] }
+    if (kind) props.push({ ...base, kind, color })
+    else objects.push({ ...base, asset, type })
+  })
+  const {
+    scene,
+    dispose,
+    props: models,
+  } = sceneFor({
+    props,
     version: 1,
     height: 4,
     units: 'm',
@@ -49,7 +55,7 @@ export function illustrations(list) {
 
   let i = 0
   function paint() {
-    const mesh = scene.getObjectByName('m' + i)
+    const mesh = models.get('m' + i) || scene.getObjectByName('m' + i)
     if (mesh) {
       stage.add(mesh)
       mesh.position.set(0, 0, 0)
@@ -77,6 +83,7 @@ export function illustrations(list) {
     i++
     if (i < list.length) requestAnimationFrame(paint)
     else {
+      releaseLighting(scene, renderer)
       dispose()
       renderer.dispose()
       renderer.forceContextLoss()
@@ -99,7 +106,9 @@ export function volume(host, ui) {
   function draw() {
     if (!model) return
     box.visible = false
-    const target = model.scene.children.find((m) => m.userData.furniture === ui.selected())
+    const target =
+      model.props.get(ui.selected()) ||
+      model.scene.children.find((m) => m.userData.furniture === ui.selected())
     if (target) {
       box.setFromObject(target)
       box.visible = true
@@ -180,7 +189,7 @@ export function volume(host, ui) {
         visible = true
       for (let m = hit.object; m; m = m.parent) {
         if (!m.visible) visible = false
-        id = m.userData.furniture || id
+        id = m.userData.furniture || (model.props.has(m.userData.loftId) ? m.userData.loftId : id)
       }
       if (!visible) continue
       const z = id || hit.object.userData.zone
@@ -199,7 +208,10 @@ export function volume(host, ui) {
     refresh,
     dispose() {
       resize.disconnect()
+      el.onpointerdown = el.onpointerup = null
+      controls.removeEventListener('change', draw)
       controls.dispose()
+      releaseLighting(model.scene, renderer)
       model.dispose()
       renderer.dispose()
       renderer.forceContextLoss()

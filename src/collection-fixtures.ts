@@ -114,7 +114,7 @@ export function tables(b: Batch) {
       b.cylinder('brass', gold, 0, y + drop - 0.026, 0, 0.077, 0.052)
       const lamp = new T.Mesh(
         new T.SphereGeometry(0.21, 36, 23).scale(1, 0.54, 1),
-        new T.MeshStandardMaterial({ emissive: 0xffbe75, emissiveIntensity: 1.55, color: ivory }),
+        new T.MeshStandardMaterial({ emissive: 0xffb76b, emissiveIntensity: 0.681, color: 0xac9470 }),
       )
       lamp.position.y = y
       lamp.userData.pickThrough = true
@@ -265,20 +265,97 @@ export function books(b: Batch) {
           q.box('linen', colors[i % 3], x, y + 0.029 + k * 0.06, 0, step * 0.79, 0.058, d * 0.764, 0.025)
         continue
       }
-      const stop = x - step * 0.453 + step * b.lib.clutter * (i % 3 === 0 ? 0.81 : 1.08)
-      let pos = x - step * 0.453
-      while (pos < stop - 0.069 && pos < x + step * 0.395) {
-        const size = 0.026 + q.random() * 0.038
-        const height = (span - thick) * (0.594 + q.random() * 0.361)
-        const z = q.random() * 0.06 - 0.023
-        const col = colors[Math.floor(q.random() * colors.length)]
-        q.box('paper', col, pos + size / 2, y + height / 2, z, size - 0.002, height, d * 0.67)
-        for (const r of [0.251, 0.763, 0.817])
-          q.box('paper', ivory, pos + size / 2, y + height * r, z + d * 0.337, size * 0.776, 0.003, 0.0015)
-        pos += size
+      const shelfHeight = span - thick
+      const inset = Math.min(0.039, step * 0.117)
+      const usable = step - 2 * inset
+      const side = q.random() > 0.38 ? 1 : -1
+      const origin = x - side * usable * 0.5
+      const ink = (v: number) => (v === 0x293535 || v === 0x37534c || v === 0x9e452e ? 0xd4b478 : 0x523e2b)
+      const pick = () => colors[Math.floor(q.random() * colors.length)]
+      const density = b.lib.clutter
+      const reserve =
+        density > 0.28 && usable > 0.544 && q.random() < 0.57 ? Math.min(0.304, usable * 0.408) : 0
+      const source = origin + side * (usable - reserve * 0.5)
+      const max = Math.min(usable - reserve, usable * density * (0.67 + q.random() * 0.61))
+      let pos = 0
+      // An occasional matched series shares a binding but its volumes
+      // vary in thickness. The title field and gilt bands belong to the
+      // same paper batch, as do the exposed pages of a horizontal pile.
+      let siblings = 0,
+        spine = pick(),
+        style = 0,
+        height = 0,
+        depth = 0
+      while (pos + 0.027 <= max) {
+        if (!siblings) {
+          siblings = q.random() < 0.21 ? 2 + Math.floor(q.random() * 4) : 1
+          spine = pick()
+          height = shelfHeight * (0.571 + q.random() * 0.38)
+          style = Math.floor(q.random() * 6)
+          depth = d * (0.496 + 0.241 * q.random())
+        }
+        const thickness = Math.min(max - pos, 0.021 + q.random() * 0.041)
+        const center = origin + side * (pos + thickness * 0.5)
+        const front = d * (0.305 + q.random() * 0.115)
+        const colour = new T.Color(spine).multiplyScalar(0.852 + 0.21 * q.random()).getHex()
+        q.box('paper', colour, center, y + height / 2, front - depth / 2, thickness - 0.001, height, depth)
+        const mark = (level: number, len: number, wide: number, tone: number) =>
+          q.box(
+            'paper',
+            tone,
+            center,
+            y + height * level,
+            front + 0.000615,
+            thickness * wide,
+            Math.min(height * 0.175, len),
+            0.001,
+          )
+        if (style === 1 || style === 2 || style === 4) {
+          mark(0.764, 0.0035, 0.84, ink(spine))
+          mark(0.722, 0.0023, 0.84, ink(spine))
+        }
+        if (style === 2 || style === 3) mark(0.29, 0.006, 0.56, ink(spine))
+        if (style === 1 || style === 5) mark(0.568, 0.052, 0.717, style === 1 ? ivory : 0x632f23)
+        if (style === 0) mark(0.55, 0.089, 0.133, ink(spine))
+        if (style === 4) mark(0.16, 0.003, 0.76, ink(spine))
+        pos += thickness
+        siblings--
       }
-      if (x + step * 0.467 - pos > 0.241 && b.lib.clutter > 0.15)
-        vase(q, x + step * 0.293, y, 0.01, 0.095, (span - thick) * 0.7, i % 2 ? ivory : 0x997755)
+      if (reserve) {
+        const layers = Math.min(5, Math.floor(shelfHeight / 0.051), 2 + Math.floor(q.random() * 4))
+        let level = y
+        for (let l = 0; l < layers; l++) {
+          const length = reserve * (0.899 - 0.041 * l)
+          const bx = source + (q.random() - 0.5) * reserve * 0.023
+          const t = 0.023 + q.random() * 0.021,
+            depth = d * (0.719 - 0.02 * l),
+            z = d * 0.026
+          const cover = pick()
+          q.box('paper', cover, bx, level + t * 0.5, z, length, t, depth)
+          q.box(
+            'paper',
+            0xd6bf97,
+            bx,
+            level + t * 0.5,
+            z + depth * 0.5 + 0.0004,
+            length * 0.934,
+            t * 0.78,
+            0.001,
+          )
+          level += t + 0.0002
+        }
+      } else if (usable - pos > 0.24 && density > 0.15 && d > 0.223 && q.random() > 0.3) {
+        const bx = origin + side * (usable - 0.122)
+        vase(
+          q,
+          bx,
+          y,
+          0.01,
+          0.067 + 0.026 * q.random(),
+          shelfHeight * (0.45 + 0.32 * q.random()),
+          i % 2 ? ivory : 0x997755,
+        )
+      }
     }
   }
   q.build()
@@ -379,7 +456,41 @@ export function cabinetry(b: Batch) {
       for (let k = 0; k < 4; k++) {
         const y = Y - H * 0.5 + k * H * 0.25
         b.box('walnut', 0x8e643e, x, y + 0.016, face + depth * 0.5, unit, 0.032, depth)
-        if (k === 1) {
+        if (k === 2 && unit > 0.42 && H > 1.19 && depth > 0.24 && b.lib.clutter > 0.2) {
+          const u = x - unit * 0.21,
+            v = face + depth * 0.58
+          vase(b, u, y + 0.033, v, 0.088, 0.157, 0x775135)
+          vase(b, x + unit * 0.25, y + 0.033, v, 0.09, 0.19, 0xc0ad87)
+          // Scindapsus trails out over the shelf lip.
+          for (let shoot = 0; shoot < 3; shoot++) {
+            const start: [number, number, number] = [u, y + 0.164, v]
+            let previous = start
+            for (let t = 0; t < 10; t++) {
+              const stem: [number, number, number] = [
+                u + (shoot - 1) * 0.063 + 0.026 * Math.sin(t * 0.91 + shoot),
+                y +
+                  0.167 +
+                  0.053 * Math.sin(Math.min(t * 0.91, Math.PI)) -
+                  Math.max(0, t - 3) * (0.051 + shoot * 0.015),
+                v + (depth * 0.42 + 0.054) * Math.min(1, t / 3) + 0.008 * b.random(),
+              ]
+              if (t) b.rod('leaf', 0x56722e, previous, stem, 0.0024, 0.0022, 4)
+              previous = stem
+              const sign = t % 2 ? 1 : -1
+              b.add(
+                'leaf',
+                t % 3 ? 0x395222 : 0x758731,
+                new T.SphereGeometry(1, 7, 5).scale(0.029, 0.049, 0.008),
+                stem[0] + 0.021 * sign,
+                stem[1] - 0.015,
+                stem[2] + 0.01,
+                -0.4 + 0.5 * b.random(),
+                0.45 * sign,
+                0.55 * sign,
+              )
+            }
+          }
+        } else if (k === 1) {
           for (let l = 0; l < 5; l++)
             b.lathe('ceramic', ivory, x, y + 0.033 + 0.016 * l, face + depth * 0.51, 0.123, 0.039, plate, 20)
         } else
@@ -393,6 +504,61 @@ export function cabinetry(b: Batch) {
               0.125 + 0.092 * b.random(),
               j === 0 ? 0xab8358 : ivory,
             )
+      }
+    }
+  }
+  // Grazing light from under the uppers. The illuminated splashback uses
+  // a local vertex falloff, independent of the three active point lights.
+  const wash = new T.PlaneGeometry(w - 0.004, 0.61, 12, 12)
+  const channels = []
+  for (let i = 0; i < wash.attributes.position.count; i++) {
+    const u = wash.attributes.uv.getX(i),
+      v = wash.attributes.uv.getY(i)
+    const lamp = (0.047 + 0.433 * v ** 2.5) * (0.61 + 0.39 * Math.sin(Math.PI * u) ** 0.43)
+    channels.push(lamp, lamp * 0.44, lamp * 0.134)
+  }
+  wash.setAttribute('color', new T.Float32BufferAttribute(channels, 3))
+  const pool = new T.Mesh(
+    wash,
+    new T.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+  )
+  pool.position.set(0, h + 0.317, face + 0.0254)
+  pool.userData.pickThrough = true
+  b.parent.add(pool)
+  if (b.lib.clutter > 0.3 && w > 1.06 && d > 0.53) {
+    if (oven) {
+      const x = -w * 0.394,
+        z = face + 0.12
+      for (let i = 0; i < 2; i++) {
+        const X = x + i * 0.092
+        b.cylinder('walnut', i ? 0xb18656 : 0x61422c, X, h + 0.063, z, 0.037, 0.126, 0.041, 12)
+        b.cylinder('steel', gold, X, h + 0.128, z, 0.026, 0.008, 0.031)
+        b.sphere('walnut', i ? 0xb18656 : 0x61422c, X, h + 0.165, z, 0.036, 0.038, 0.036, 10)
+      }
+    } else if (w > 1.65) {
+      for (let i = 0; i < 2; i++) {
+        const x = w * 0.34 + i * 0.099,
+          tall = 0.36 - i * 0.091,
+          z = face + 0.065 + i * 0.043
+        b.box('walnut', i ? 0x89502d : 0xc38f5b, x, h + tall / 2, z, 0.253, tall, 0.029, 0.012, -0.11)
+        b.box(
+          'walnut',
+          i ? 0x89502d : 0xc38f5b,
+          x,
+          h + tall + 0.044,
+          z - 0.025,
+          0.05,
+          0.101,
+          0.027,
+          0.009,
+          -0.11,
+        )
+        b.cylinder('brass', gold, x, h + 0.011, z + 0.018, 0.035, 0.01)
       }
     }
   }

@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { Batch, detail, ivory, walnut, gold, tau, type Vec } from './collection-mesh.js'
+import { footprint, inside } from './layout.js'
+import { Batch, detail, ivory, gold, tau, type Vec } from './collection-mesh.js'
 
 // Number of fronds, branch length, blade width, bow and point exponent.
 const profiles: Record<string, [number, number, number, number, number]> = {
@@ -71,50 +72,83 @@ export function leafy(b: Batch) {
   pivot.position.y = top
   const crown = lib.batch(pivot, o)
   const rise = h - top
-  const trunkColor = tree ? 0x695032 : 0x53712c
-  const stemWidth = (tree ? 0.012 : 0.006) * Math.min(1, h)
-  const trunk = tree ? 3 : 1
-  for (let j = 0; j < trunk; j++) {
-    const start = [Math.sin(j * 2.4) * pot * 0.24, 0, Math.cos(j * 2.4) * pot * 0.24] as Vec
-    if (tree)
-      crown.rod(
-        'leaf',
-        trunkColor,
-        start,
-        [start[0] * 2.05, rise * 0.905, start[2] * 2.05],
-        stemWidth * 1.62,
-        stemWidth * 0.532,
-      )
+  const bamboo = name === 'bamboo',
+    fig = name === 'ficus',
+    olive = name === 'olive'
+  const trunkColor = tree ? (bamboo ? 0x808340 : 0x695032) : 0x53712c
+  const stemWidth = (tree && !bamboo ? 0.008 : 0.0048) * Math.min(1, h)
+  const roots: Vec[][] = []
+  const startAngle = r() * tau
+  if (tree) {
+    const stems = bamboo ? 5 : fig ? 2 : 3
+    for (let i = 0; i < stems; i++) {
+      const branch: Vec[] = []
+      const a = (i * tau) / stems + startAngle
+      const length = rise * (i === 0 ? 0.92 : 0.63 + r() * 0.26)
+      const lean = bamboo ? 0.25 : 0.63
+      const base = pot * (bamboo ? 0.28 : 0.12)
+      const radius = stemWidth * (bamboo ? 1.26 : fig ? 2.45 : 1.88)
+      const divisions = bamboo ? 8 : 4
+      for (let j = 0; j <= divisions; j++) {
+        const f = j / divisions
+        const reach = base + pot * (lean * f + r() * 0.091)
+        const node: Vec = [Math.sin(a + f * 0.23) * reach, length * f, Math.cos(a + f * 0.23) * reach]
+        branch.push(node)
+        if (j > 0) {
+          crown.rod(
+            'leaf',
+            trunkColor,
+            branch[j - 1],
+            node,
+            radius * (1 - (0.48 * (j - 1)) / divisions),
+            radius * (1 - 0.48 * f),
+            6,
+          )
+          if (bamboo)
+            crown.cylinder('leaf', 0x624925, node[0], node[1], node[2], radius * 1.12, 0.011, radius * 1.3, 6)
+        }
+      }
+      roots.push(branch)
+    }
   }
-  const span = Math.min(w, d) * 0.81
-  const baseColor = new T.Color(name === 'olive' ? 0x747642 : spear ? 0x3e5e30 : 0x405e25)
+  function fork(i: number, height: number) {
+    const axis = roots[i % roots.length]
+    const t = T.MathUtils.clamp(height / axis[axis.length - 1][1], 0, 0.9999) * (axis.length - 1)
+    const a = axis[Math.floor(t)],
+      b = axis[Math.floor(t) + 1]
+    return new T.Vector3(...a).lerp(new T.Vector3(...b), t % 1)
+  }
+  const uprightBlade = name === 'strelitzia' || name === 'banana'
+  const span = Math.min(w, d) * (spear ? 0.74 : uprightBlade ? 1.48 : cut ? 1.19 : 1.03)
+  const baseColor = new T.Color(
+    olive ? 0x737749 : bamboo ? 0x59682a : fig ? 0x385224 : spear ? 0x3e5e30 : 0x405e25,
+  )
   for (let i = 0; i < count; i++) {
-    const a = i * 2.39996323 + r() * 0.36
+    // Broad leaves emerge in a fan, tree leaves grow on off-axis forks.
+    const a = startAngle + (uprightBlade ? Math.PI * i + r() * 1.374 : i * 2.39996323 + r() * 0.49)
     const spread = i / (count - 1),
       upright = 1 - spread
     const yaw = Math.sin(a),
-      cos = Math.cos(a),
-      endY = rise * (1 - (tree ? 0.552 : 0.68) * spread)
-    const dist = span * (0.322 + 0.68 * Math.sqrt(spread)) * (0.837 + r() * 0.162)
+      cos = Math.cos(a)
+    const level = 1 - (fig ? 0.473 : bamboo ? 0.721 : tree ? 0.57 : uprightBlade ? 0.58 : 0.68) * spread
+    const endY = rise * Math.min(0.999, level + (r() - 0.47) * 0.114)
+    const dist = span * (0.284 + 0.745 * Math.sqrt(spread)) * (0.766 + r() * 0.266)
     const len = rise * length * (0.415 + r() * 0.176)
     const baseY = spear ? 0 : Math.max(0, endY - len * (0.27 + 0.71 * upright))
     const from = tree
-      ? new T.Vector3(
-          Math.sin((i % 3) * 2.4) * pot * 0.24 * (1 + baseY / rise),
-          baseY,
-          Math.cos((i % 3) * 2.4) * pot * 0.24 * (1 + baseY / rise),
-        )
+      ? fork(i, baseY - rise * (0.028 + r() * 0.128))
       : new T.Vector3(yaw * pot * 0.2, 0, cos * pot * 0.2)
-    const tipRadius = dist * (tree ? 0.58 : spear ? 0.227 : cut ? 0.111 : 0.331)
+    const tipRadius = dist * (tree ? 0.4 + r() * 0.22 : spear ? 0.227 : cut ? 0.111 : 0.232 + r() * 0.16)
     const X = yaw * tipRadius,
       Z = cos * tipRadius
     if (!spear) crown.rod('leaf', trunkColor, from.toArray(), [X, baseY, Z], stemWidth, stemWidth * 0.416, 5)
-    const rows = cut ? 20 : name === 'monstera' ? 18 : tree ? 6 : 11
-    const cols = tree ? 2 : 4
+    const rows = cut ? 20 : uprightBlade ? 14 : name === 'monstera' ? 18 : fig ? 8 : tree ? 6 : 11
+    const cols = fig ? 4 : tree ? 2 : uprightBlade ? 8 : 4
     const geom = new T.PlaneGeometry(1, 1, cols, rows)
     const { position: p, uv } = geom.attributes
     const colors = []
-    const bladeWidth = Math.min(width * h * (0.461 + r() * 0.189), span * 0.632)
+    const bladeWidth = Math.min(width * h * ((uprightBlade ? 0.34 : 0.461) + r() * 0.189), span * 0.632)
+    const curl = Math.sin(a * 7.7)
     const tint = baseColor.clone().offsetHSL((r() - 0.5) * 0.045, (r() - 0.5) * 0.17, (r() - 0.4) * 0.058)
     for (let j = 0; j < p.count; j++) {
       const u = uv.getX(j) * 2 - 1,
@@ -123,13 +157,23 @@ export function leafy(b: Batch) {
       let edge = Math.max(0.012, Math.pow(Math.max(0, Math.sin(v * Math.PI)), tip))
       if (cut) edge *= j % (2 * (cols + 1)) < cols + 1 ? 0.16 : 1
       if (name === 'monstera' && v < 0.8) edge *= Math.round(v * rows) % 3 === 1 ? 0.44 : 1
-      const lateral = u * bladeWidth * edge
+      if (fig) edge *= 0.714 + 0.285 * v + 0.153 * Math.cos(v * 10)
+      if (bamboo) edge *= 1 - v * 0.57
+      if (uprightBlade && Math.abs(u) > 0.81 && Math.sin(v * 41 + a) > 0.89) edge *= 0.78
+      const lateral = u * bladeWidth * edge + curl * len * 0.13 * v * v
       const rad = tipRadius + (dist - tipRadius) * v + 0.032 * h * ridge * Math.sin(v * Math.PI)
       const sag = rise * drape * Math.sin(Math.PI * v) * (0.191 + spread * 0.609)
-      const y = baseY + (endY - baseY) * v + sag + bladeWidth * (ridge - 0.6) * 0.3 * edge
+      const bow = (tree ? 0.034 : 0) * rise * v ** 3
+      const y =
+        baseY +
+        (endY - baseY) * v +
+        sag -
+        bow +
+        bladeWidth * ((ridge - 0.6) * 0.46 + curl * u * v * 0.91) * edge
       p.setXYZ(j, yaw * rad + cos * lateral, Math.min(rise, y), cos * rad - yaw * lateral)
       const vein = ridge > 0.98
-      const lit = (0.64 + 0.48 * v) * (vein ? 1.49 : 1) * (0.928 + 0.105 * Math.cos(v * 37))
+      const lit =
+        (0.58 + 0.67 * v) * (vein ? 1.59 : 1) * (1.0 + 0.29 * u * curl) * (0.928 + 0.105 * Math.cos(v * 37))
       const stripe = (name === 'calathea' || name === 'sansevieria') && Math.abs(u) > 0.83
       colors.push(tint.r * lit * (stripe ? 2 : 1), tint.g * lit * (stripe ? 1.69 : 1), tint.b * lit)
       uv.setXY(j, u * 0.5 + 0.5, v)
@@ -142,7 +186,89 @@ export function leafy(b: Batch) {
       crown.sphere('leaf', gold, X, endY * 0.99, Z + 0.022, 0.009, 0.056, 0.008)
     }
   }
-  crown.build()
+  const foliage = crown.build().get('leaf')!
+  // Fold the side of a crown near walls, window drapes or furniture. Keep source positions
+  // so moving the pot back into the room restores the full span.
+  const positions = foliage.geometry.attributes.position
+  const rest = positions.array.slice()
+  const plan = lib.world.plan
+  let revision = -1
+  const previous = plan.objects.map((item) => item.at)
+  const sway = h > 1.3 ? 0.051 : 0.069
+  function adapt() {
+    if (revision === lib.world.revision) return
+    const dirty = revision < 0 || plan.objects.some((item, i) => item.at !== previous[i])
+    revision = lib.world.revision
+    if (!dirty) return
+    for (let i = 0; i < plan.objects.length; i++) previous[i] = plan.objects[i].at
+    const room = plan.rooms.find((room) => inside(o.at, room))
+    if (!room) return
+    const angle = ((o.yaw ?? 0) * Math.PI) / 180,
+      c = Math.cos(angle),
+      s = Math.sin(angle)
+    // Each obstacle supplies a separating plane. For a low armchair
+    // horizontal space opens up again above the back. A diagonal neighbour
+    // only limits one side of the crown, not both sides of the corner.
+    const limits = [
+      { axis: 0, sign: -1, reach: o.at[0] - room.at[0] - 0.071, height: plan.height },
+      { axis: 0, sign: 1, reach: room.at[0] + room.size[0] - o.at[0] - 0.071, height: plan.height },
+      { axis: 1, sign: -1, reach: o.at[1] - room.at[1] - 0.071, height: plan.height },
+      { axis: 1, sign: 1, reach: room.at[1] + room.size[1] - o.at[1] - 0.071, height: plan.height },
+    ]
+    const wallOffsets = limits.map((edge) => edge.reach + 0.071)
+    for (const window of plan.windows ?? []) {
+      if (window.room !== room.id) continue
+      const index = { west: 0, east: 1, north: 2, south: 3 }[window.side]
+      const e = limits[index],
+        k = 1 - e.axis,
+        dist = Math.abs(o.at[k] - room.at[k] - window.offset)
+      if (dist > window.width * 0.5 + span) continue
+      const nearDrape =
+        window.width >= 1.6 && window.sill <= 0.6 && Math.abs(dist - window.width * 0.5) < span + 0.47
+      e.reach = Math.min(e.reach, wallOffsets[index] - (nearDrape ? 0.262 : 0.119))
+    }
+    for (const other of plan.objects) {
+      if (other.id === o.id) continue
+      const box = footprint(other)
+      const dx = box.x - o.at[0],
+        dz = box.z - o.at[1]
+      const rx = Math.abs(dx) - box.width * 0.5,
+        rz = Math.abs(dz) - box.depth * 0.5
+      if (Math.max(rx, rz) > span + 0.3) continue
+      const tall = other.asset?.startsWith('kitchen.') && !other.asset.endsWith('.island')
+      limits.push({
+        axis: rx >= rz ? 0 : 1,
+        sign: Math.sign(rx >= rz ? dx : dz),
+        reach: Math.max(rx, rz) - 0.032,
+        height: tall ? plan.height : other.size[1],
+      })
+    }
+    function bend(v: number, k: 0 | 1, y: number) {
+      let allowed = Infinity
+      for (const edge of limits) {
+        if (edge.axis !== k || v * edge.sign <= 0) continue
+        const overhead = Math.max(0, top + y - edge.height - 0.113)
+        allowed = Math.min(allowed, edge.reach + overhead * 0.93)
+      }
+      const max = Math.max(0.041, allowed - (y + 0.13) * sway)
+      return Math.abs(v) < max * 0.59
+        ? v
+        : Math.sign(v) * max * (0.59 + 0.41 * Math.tanh((Math.abs(v) / max - 0.59) / 0.41))
+    }
+    for (let i = 0; i < positions.count; i++) {
+      const x = rest[i * 3],
+        y = rest[i * 3 + 1],
+        z = rest[i * 3 + 2]
+      const a = bend(c * x - s * z, 0, y),
+        b = bend(c * z + s * x, 1, y)
+      positions.setXYZ(i, a * c + b * s, y, b * c - a * s)
+    }
+    positions.needsUpdate = true
+    foliage.geometry.computeVertexNormals()
+    foliage.geometry.computeBoundingSphere()
+    foliage.geometry.computeBoundingBox()
+  }
+  adapt()
   // Excite the crown only while the player moves through its neighbourhood.
   // The decaying impulse bends the leaves about the root ball, never the pot.
   const eye = new T.Vector3(),
@@ -153,6 +279,7 @@ export function leafy(b: Batch) {
     x = 0,
     z = 0
   lib.steps.push((dt, camera) => {
+    adapt()
     camera.getWorldPosition(eye)
     const a = eye.x - o.at[0],
       c = eye.z - o.at[1],
@@ -166,7 +293,7 @@ export function leafy(b: Batch) {
     const impulse = velocity * weight * 7.7
     dx += (-71 * x - 9 * dx) * t - impulse * c
     dz += (-71 * z - 9 * dz) * t + impulse * a
-    pivot.rotation.x = x = T.MathUtils.clamp(x + dx * t, -0.082, 0.082)
-    pivot.rotation.z = z = T.MathUtils.clamp(z + dz * t, -0.082, 0.082)
+    pivot.rotation.x = x = T.MathUtils.clamp(x + dx * t, -sway, sway)
+    pivot.rotation.z = z = T.MathUtils.clamp(z + dz * t, -sway, sway)
   })
 }

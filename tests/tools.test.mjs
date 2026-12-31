@@ -110,9 +110,11 @@ test('MCP only sees a bound project, rejects stale edits and symlink replacement
   const client = await connect()
   assert.deepEqual((await client.listTools()).tools.map((tool) => tool.name).sort(), [
     'edit_item',
+    'furnish_room',
     'inspect_item',
     'scene_info',
     'snapshot',
+    'suggest_layout',
   ])
   const call = (name, args = {}) => client.callTool({ name, arguments: args })
   const info = JSON.parse((await call('scene_info')).content[0].text)
@@ -238,4 +240,43 @@ test('MCP returns a room snapshot inline', { skip: !browserTests }, async (t) =>
   const result = await client.callTool({ name: 'snapshot', arguments: { room: 'quiet' } })
   assert.equal(result.content[0].type, 'image', result.content[0].text)
   assert.equal(Buffer.from(result.content[0].data, 'base64').toString('hex', 0, 8), '89504e470d0a1a0a')
+})
+
+test('MCP layout suggestions are read-only and writes need the same revision', async (t) => {
+  const { connect, save, load } = fixture(t)
+  const data = {
+    version: 1,
+    units: 'm',
+    height: 2.9,
+    style: 'residence',
+    rooms: [{ id: 'room', at: [0, 0], size: [6, 5], ownerNotes: 'sensitive-label' }],
+    doors: [],
+    objects: [],
+    spawn: { at: [3, 3.8], yaw: 0 },
+  }
+  save('in.json', data)
+  const client = await connect(),
+    args = { room: 'room', role: 'living' }
+  const call = (name, args) => client.callTool({ name, arguments: args })
+  const tools = (await client.listTools()).tools
+  const hint = (name) => tools.find((tool) => tool.name === name).annotations.readOnlyHint
+  assert.ok(hint('suggest_layout'))
+  assert.equal(hint('furnish_room'), false)
+  const preview = await call('suggest_layout', args)
+  assert.ok(!preview.isError)
+  assert.ok(!preview.content[0].text.includes('sensitive-label'))
+  const suggestion = JSON.parse(preview.content[0].text)
+  assert.equal(suggestion.applied, false)
+  assert.ok(suggestion.items.length > 1)
+  assert.deepEqual(load('in.json'), data)
+  assert.equal((await call('furnish_room', args)).isError, true)
+  const request = { ...args, revision: suggestion.revision }
+  const applied = JSON.parse((await call('furnish_room', request)).content[0].text)
+  assert.equal(applied.applied, true)
+  assert.deepEqual(applied.items, suggestion.items)
+  const result = load('in.json')
+  assert.equal(result.rooms[0].ownerNotes, 'sensitive-label')
+  assert.equal(result.objects.length + result.props.length, suggestion.items.length)
+  assert.equal((await call('furnish_room', request)).isError, true)
+  assert.deepEqual(load('in.json'), result)
 })

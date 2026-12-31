@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -44,8 +45,12 @@ const editor = inline(
   '/studio.css',
   'style',
 )
+const offlinePlayer = gzipSync(await read('dist/player.html'), { level: 6 }).toString('base64')
 const studio = inline(
-  editor,
+  editor.replace(
+    '<!--OFFLINE-->',
+    () => '<script type="application/octet-stream" id="playerTemplate">' + offlinePlayer + '</script>',
+  ),
   '<script type="module" src="/examples/studio.mjs"></script>',
   '/studio.js',
   'script',

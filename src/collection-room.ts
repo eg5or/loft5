@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { Batch, Library, seedFor, oak, walnut, ink, gold, ivory, tau } from './collection-mesh.js'
+import { collectionStyle, landscape, printStudy, woven } from './collection-art.js'
 import { inside } from './layout.js'
 import { front } from './furniture.js'
 import type { Furniture } from './types.js'
@@ -18,43 +19,47 @@ function paint(w: number, h: number, fn: (c: CanvasRenderingContext2D) => void) 
   return tex
 }
 
-function clothTexture(id: string, w: number, d: number) {
+function clothTexture(id: string, w: number, d: number, seed?: number) {
   const W = Math.round(w * 275),
     D = Math.round(d * 275)
   return paint(W, D, (c) => {
-    const rand = seedFor(id)
-    c.fillStyle = '#ddc9a6'
-    c.fillRect(0, 0, W, D)
-    c.lineWidth = 1.7
-    const frame = 15
-    for (let i = 0; i < 6; i++) {
-      c.strokeStyle = i === 1 ? '#947251' : '#b8a082'
-      const a = frame + i * 4
-      c.strokeRect(a, a, W - a * 2, D - a * 2)
-    }
-    c.save()
-    c.beginPath()
-    c.rect(41, 41, W - 82, D - 82)
-    c.clip()
-    c.translate(W / 2, D / 2)
-    for (let i = -1; i <= 1; i++) {
+    const rand = seedFor(id, seed)
+    const style = collectionStyle(seed)
+    if (style) woven(c, W, D, style, id, seed!)
+    else {
+      c.fillStyle = '#ddc9a6'
+      c.fillRect(0, 0, W, D)
+      c.lineWidth = 1.7
+      const frame = 15
+      for (let i = 0; i < 6; i++) {
+        c.strokeStyle = i === 1 ? '#947251' : '#b8a082'
+        const a = frame + i * 4
+        c.strokeRect(a, a, W - a * 2, D - a * 2)
+      }
+      c.save()
       c.beginPath()
-      c.strokeStyle = ['#a9784b', '#ac8c68', '#997857'][i + 1]
-      c.lineWidth = i === 0 ? 32 : 4
-      const radius = 202 + i * 31
-      c.arc(-W * 0.405, D * 0.334, radius, Math.PI, Math.PI * 2.35)
-      c.stroke()
+      c.rect(41, 41, W - 82, D - 82)
+      c.clip()
+      c.translate(W / 2, D / 2)
+      for (let i = -1; i <= 1; i++) {
+        c.beginPath()
+        c.strokeStyle = ['#a9784b', '#ac8c68', '#997857'][i + 1]
+        c.lineWidth = i === 0 ? 32 : 4
+        const radius = 202 + i * 31
+        c.arc(-W * 0.405, D * 0.334, radius, Math.PI, Math.PI * 2.35)
+        c.stroke()
+      }
+      c.fillStyle = '#cbb089'
+      c.fillRect(W * 0.127, -D * 0.5, W * 0.36, D * 0.56)
+      c.strokeStyle = '#e7d5ac'
+      for (let i = 0; i < 6; i++) {
+        c.beginPath()
+        c.lineWidth = 2
+        c.arc(W * 0.467, -D * 0.361, 129 + i * 10, Math.PI * 0.45, Math.PI * 1.35)
+        c.stroke()
+      }
+      c.restore()
     }
-    c.fillStyle = '#cbb089'
-    c.fillRect(W * 0.127, -D * 0.5, W * 0.36, D * 0.56)
-    c.strokeStyle = '#e7d5ac'
-    for (let i = 0; i < 6; i++) {
-      c.beginPath()
-      c.lineWidth = 2
-      c.arc(W * 0.467, -D * 0.361, 129 + i * 10, Math.PI * 0.45, Math.PI * 1.35)
-      c.stroke()
-    }
-    c.restore()
     const im = c.getImageData(0, 0, W, D)
     for (let i = 0; i < W * D; i++) {
       const grain = (rand() - 0.5) * 53 + ((i % W) % 2 ? 11 : -9) + (((i / W) | 0) % 3 ? 7 : -9)
@@ -75,7 +80,10 @@ export function rug(b: Batch) {
   // Stay just below the loose-prop contact pass. The rug consumes no ray hits.
   const face = new T.Mesh(
     new T.PlaneGeometry(width, depth),
-    new T.MeshStandardMaterial({ map: clothTexture(o.id, width, depth), roughness: 0.98 }),
+    new T.MeshStandardMaterial({
+      map: clothTexture(o.id, width, depth, lib.world.plan.seed),
+      roughness: 0.98,
+    }),
   )
   face.position.y = 0.00094
   face.rotation.x = -Math.PI * 0.5
@@ -151,31 +159,37 @@ export function wallPrint(b: Batch, offset: number) {
   const W = 944,
     H = Math.round((W * ph) / pw)
   const painting = paint(W, H, (c) => {
-    const rand = seedFor(o.id)
-    c.fillStyle = '#d9bf9f'
-    c.fillRect(0, 0, W, H)
-    c.save()
-    c.scale(W, H)
-    c.fillStyle = '#b57321'
-    c.beginPath()
-    c.moveTo(0.166, -0.05)
-    c.lineTo(0.79, -0.025)
-    c.bezierCurveTo(0.826, 0.125, 0.79, 0.267, 0.724, 0.421)
-    c.bezierCurveTo(0.556, 0.513, 0.289, 0.563, 0.121, 0.579)
-    c.quadraticCurveTo(0.117, 0.254, 0.166, -0.05)
-    c.fill()
-    c.fillStyle = '#913819'
-    c.beginPath()
-    c.moveTo(0.389, 1.05)
-    c.bezierCurveTo(0.41, 0.72, 0.395, 0.522, 0.602, 0.454)
-    c.quadraticCurveTo(0.818, 0.333, 1.044, 0.378)
-    c.lineTo(1.02, 1.04)
-    c.fill()
-    c.fillStyle = '#80341a'
-    c.fillRect(0, 0.698, 0.077, 0.397)
-    c.fillStyle = '#312b20'
-    c.fillRect(0.075, 0.698, 0.006, 0.317)
-    c.restore()
+    const seed = b.lib.world.plan.seed
+    const style = collectionStyle(seed)
+    const rand = seedFor(o.id, seed)
+    if (style === 2) landscape(c, W, H, o.id, seed!)
+    else if (style === 1) printStudy(c, W, H, o.id, seed!)
+    else {
+      c.fillStyle = '#d9bf9f'
+      c.fillRect(0, 0, W, H)
+      c.save()
+      c.scale(W, H)
+      c.fillStyle = '#b57321'
+      c.beginPath()
+      c.moveTo(0.166, -0.05)
+      c.lineTo(0.79, -0.025)
+      c.bezierCurveTo(0.826, 0.125, 0.79, 0.267, 0.724, 0.421)
+      c.bezierCurveTo(0.556, 0.513, 0.289, 0.563, 0.121, 0.579)
+      c.quadraticCurveTo(0.117, 0.254, 0.166, -0.05)
+      c.fill()
+      c.fillStyle = '#913819'
+      c.beginPath()
+      c.moveTo(0.389, 1.05)
+      c.bezierCurveTo(0.41, 0.72, 0.395, 0.522, 0.602, 0.454)
+      c.quadraticCurveTo(0.818, 0.333, 1.044, 0.378)
+      c.lineTo(1.02, 1.04)
+      c.fill()
+      c.fillStyle = '#80341a'
+      c.fillRect(0, 0.698, 0.077, 0.397)
+      c.fillStyle = '#312b20'
+      c.fillRect(0.075, 0.698, 0.006, 0.317)
+      c.restore()
+    }
     for (let i = 0; i < 4700; i++) {
       const x = rand() * W,
         y = rand() * H

@@ -8,8 +8,10 @@ import { checked, importPlan, inspect, optimize, project } from './project.mjs'
 const [command, ...args] = process.argv.slice(2)
 const [file, arg, more] = args
 const commands = {
+  pack: 'PLAN.json NEW_DIR [low|medium|high]',
   capture: '--help',
   create: 'OUT.json [TEMPLATE]',
+  furnish: 'FILE OUT.json ROOM PRESET',
   catalog: '[GROUP]',
   init: 'OUT.json',
   import: 'SOURCE OUT.json',
@@ -32,11 +34,15 @@ async function save(file, content, extension, extra = {}) {
 }
 
 async function run() {
-  if(command==='capture')return (await import('./capture.mjs')).capture(args)
+  if (command === 'pack') return (await import('./pack.mjs')).pack(args)
+  if (command === 'capture') return (await import('./capture.mjs')).capture(args)
   if (command === '--help' || command === '-h') return out({ commands })
-  if(command==='catalog'){
-    const {catalog,materials}=await import('../dist/index.js')
-    const rows=file==='materials'?materials:catalog.filter(i=>!file||i.asset.startsWith(file+'.'))
+  if (command === 'catalog') {
+    const { catalog, materials } = await import('../dist/index.js')
+    if (file === 'props') return out((await import('../dist/edit-props.js')).propSpecs)
+    if (file === 'presets') return out((await import('../dist/furnish.js')).roomPresets)
+    const rows =
+      file === 'materials' ? materials : catalog.filter((i) => !file || i.asset.startsWith(file + '.'))
     return out(rows)
   }
   const usage = Object.hasOwn(commands, command) && commands[command].split(' ')
@@ -48,9 +54,10 @@ async function run() {
   )
     throw Error('Usage: loft5 --help')
   if (command === 'init' || command === 'create') {
-    const template=arg??'studio'
-    if(!['residence','studio','apartment','courtyard','reading'].includes(template))throw Error('Unknown template')
-    const plan = JSON.parse(await read(new URL('../examples/'+template+'.json', import.meta.url)))
+    const template = arg ?? 'studio'
+    if (!['residence', 'atelier', 'studio', 'apartment', 'courtyard', 'reading'].includes(template))
+      throw Error('Unknown template')
+    const plan = JSON.parse(await read(new URL('../examples/' + template + '.json', import.meta.url)))
     plan.id = 'space-' + randomUUID()
     return save(file, JSON.stringify(plan, null, 2) + '\n', '.json')
   }
@@ -63,6 +70,11 @@ async function run() {
   if (command === 'import') return save(arg, JSON.stringify(importPlan(source), null, 2) + '\n', '.json')
   const plan = checked(JSON.parse(source))
   if (command === 'validate') return out({ ok: true, issues: [] })
+  if (command === 'furnish') {
+    const { furnish } = await import('../dist/furnish.js')
+    const { plan: next, objects, props, skipped } = furnish(plan, more, args[3])
+    return save(arg, JSON.stringify(next, null, 2) + '\n', '.json', { objects, props, skipped })
+  }
   if (command === 'inspect') return out(inspect(plan, arg))
   if (command === 'optimize')
     return save(arg, JSON.stringify(optimize(plan)), '.json', { inputBytes: Buffer.byteLength(source) })

@@ -1,10 +1,12 @@
 import * as T from 'three'
 import { footprint } from './layout.js'
+import { propBox } from './furniture.js'
 import type { World } from './world.js'
 
 // Sweep the oriented prop's projected bounds from the eyes, before fitting the wrists.
 // A thin panel may lie entirely between those endpoints.
 export function carryClearance(world: World, eye: T.Vector3) {
+  const fixed = world.plan.objects.map((o) => ({ o, b: footprint(o) }))
   const matrix = new T.Matrix4(),
     half = new T.Vector3(),
     v = new T.Vector3()
@@ -44,12 +46,25 @@ export function carryClearance(world: World, eye: T.Vector3) {
     }
     for (const b of world.walls) cut(b.x, b.z, b.width, b.depth, world.plan.height, b.bottom)
     for (const { bounds: b, height } of world.doors) cut(b.x, b.z, b.width, b.depth, height)
-    for (const o of world.plan.objects) {
-      const b = footprint(o)
+    for (const { o, b } of fixed) {
+      if (o.id === world.player.seat) continue
+      b.x = o.at[0]
+      b.z = o.at[1]
       cut(b.x, b.z, b.width, b.depth, o.size[1])
     }
     for (const { bounds: b, o } of world.drawers)
       cut(b.x, b.z, b.width, b.depth, o.size[1] * 0.92, o.size[1] * 0.57)
+    for (const s of world.devices.stations.values()) {
+      if (s.kind !== 'fridge' || s.progress === 0) continue
+      const b = s.bounds
+      cut(b.x, b.z, b.width, b.depth, s.o.size[1])
+    }
+    for (const p of world.props) {
+      if (p === held || p.broken || p.moving || Math.abs(p.x - eye.x) > 1.4 || Math.abs(p.z - eye.z) > 1.4)
+        continue
+      const b = propBox(p)
+      cut(p.x, p.z, b.width, b.depth, p.y + b.height / 2, p.y - b.height / 2)
+    }
     if (t < 1) {
       pos.x = eye.x + v.x * t
       pos.z = eye.z + v.z * t

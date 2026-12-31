@@ -41,3 +41,17 @@ test('procedural materials have legal units, bounded wear, deterministic presets
   p.objects[0].material = 'external'
   assert.ok(validate(p).some((x) => x.path.endsWith('.material')))
 })
+
+test('Studio undo returns to the preceding lighting, redo changes it even with identical geometry', () => {
+  const p = read('studio')
+  const h = projectHistory(p, { hour: 8, weather: 'clear' })
+  h.commit('rain', () => {}, { hour: 19.25, weather: 'rain' })
+  h.commit('move', (p) => (p.spawn.yaw += 2))
+  assert.equal(h.index, 2)
+  h.go(0)
+  assert.equal(h.start.hour, 8)
+  h.go(2)
+  assert.deepEqual(h.start, { hour: 19.25, weather: 'rain' })
+  h.start.hour = 0
+  assert.equal(h.start.hour, 19.25)
+})

@@ -6,7 +6,7 @@ import type { World } from './world.js'
 /** Soft footprints of loose props cannot be baked into a room. Clamp each
  * shadow to its supporting surface so it cannot hang over a table edge. */
 export function contactPatch(world: World, prop: Loose) {
-  if (world.player.held === prop) return
+  if (prop.broken || world.player.held === prop) return
   const { x, z, width, depth, height } = propBox(prop)
   const base = prop.y - height / 2
   let support = 0,
@@ -72,14 +72,28 @@ export function looseContacts(scene: T.Scene, world: World) {
   mesh.name = 'loft5/contacts'
   scene.add(mesh)
   const transform = new T.Matrix4()
-  let revision = -1,
+  let broken = 0,
+    revision = -1,
     moving = false,
     held: Loose | null = null
   function update(enabled: boolean) {
     mesh.visible = enabled
     if (!enabled) return
-    const dynamic = world.props.some((p) => p.moving)
-    if (!dynamic && !moving && held === world.player.held && revision === world.revision) return
+    let missing = 0,
+      dynamic = false
+    for (const p of world.props) {
+      if (p.broken) missing++
+      else if (p.moving) dynamic = true
+    }
+    if (
+      missing === broken &&
+      !dynamic &&
+      !moving &&
+      held === world.player.held &&
+      revision === world.revision
+    )
+      return
+    broken = missing
     revision = world.revision
     held = world.player.held
     moving = dynamic

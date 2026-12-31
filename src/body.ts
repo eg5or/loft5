@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { bodyContacts, socketPoint, type BodyContacts } from './contacts.js'
+import type { World } from './world.js'
 import { wardrobe, lengths } from './garment.js'
 import { carry, hand, type Held } from './grip.js'
 import { headMotion, stepLength } from './motion.js'
@@ -24,6 +26,7 @@ export interface BodyFrame {
   surface?: string
   floor?: (x: number, z: number) => number
   reach?: T.Vector3
+  reachId?: string
   held?: Held
 }
 
@@ -31,13 +34,16 @@ export interface BodyFrame {
 // elbow pole onto the new plane before steering. This prevents a flip on
 // crossing a singularity. Both link lengths are invariants, even at zero
 // distance or with a target far outside the reach sphere.
-function hinge(first: number, second: number, arm: boolean) {
+function hinge(first: number, second: number, arm: boolean, side: number, contacts?: BodyContacts) {
   const flex = degToRad(arm ? 149 : 143)
   const min = Math.sqrt(first ** 2 + second ** 2 + 2 * first * second * Math.cos(flex))
   const max = first + second - (arm ? 0.006 : 0.002)
   const previous = new T.Vector3(),
     pole = new T.Vector3(),
     axis = new T.Vector3()
+  const centre = new T.Vector3(),
+    trial = new T.Vector3(),
+    testPoint = new T.Vector3()
   const direction = new T.Vector3(),
     tangent = new T.Vector3()
   return (a: T.Mesh, b: T.Mesh, origin: T.Vector3, tip: T.Vector3, hint: T.Vector3, dt: number) => {
@@ -57,6 +63,34 @@ function hinge(first: number, second: number, arm: boolean) {
       }
     }
     pole.normalize()
+    const along = (d * d + first * first - second * second) / (2 * d)
+    const bend = Math.sqrt(Math.max(0, first * first - along * along))
+    centre.copy(origin).addScaledVector(axis, along)
+    // The hinge is free to trace a circle about the line between its two
+    // endpoints. Swivel around that circle to protect the elbow or knee
+    // without shortening a bone or moving a planted sole or pad.
+    if (contacts) {
+      const radius = arm ? 0.057 : 0.077
+      let best = contacts.avoid(testPoint.copy(centre).addScaledVector(pole, bend), radius, false)
+      if (best > 0) {
+        let chosen = 0
+        for (let i = 1; i <= 5; i++) {
+          for (let sideIndex = 0; sideIndex < 2; sideIndex++) {
+            const angle = side * (sideIndex === 0 ? 1 : -1) * i * 0.265
+            trial.copy(pole).applyAxisAngle(axis, angle)
+            const cost =
+              contacts.avoid(testPoint.copy(centre).addScaledVector(trial, bend), radius, false) +
+              0.00031 * angle * angle
+            if (cost < best) {
+              best = cost
+              chosen = angle
+            }
+          }
+          if (best <= 0.00031 * (i * 0.265) ** 2) break
+        }
+        if (chosen) pole.applyAxisAngle(axis, chosen)
+      }
+    }
     if (previous.lengthSq() > 1e-8 && dt > 0) {
       previous.normalize()
       tangent.crossVectors(axis, previous)
@@ -65,16 +99,23 @@ function hinge(first: number, second: number, arm: boolean) {
       if (Math.abs(angle) > limit) pole.copy(previous).applyAxisAngle(axis, Math.sign(angle) * limit)
     }
     previous.copy(pole)
-    const along = (d * d + first * first - second * second) / (2 * d)
-    const bend = Math.sqrt(Math.max(0, first * first - along * along))
     a.position.copy(origin)
-    b.position.copy(origin).addScaledVector(axis, along).addScaledVector(pole, bend)
+    b.position.copy(centre).addScaledVector(pole, bend)
     a.quaternion.setFromUnitVectors(down, direction.subVectors(b.position, origin).normalize())
     b.quaternion.setFromUnitVectors(down, direction.subVectors(tip, b.position).normalize())
   }
 }
 
-export function createBody(scene: T.Scene, camera: T.PerspectiveCamera) {
+export function createBody(scene: T.Scene, camera: T.PerspectiveCamera, world?: World) {
+  const contacts = world && bodyContacts(world)
+  const socket = new T.Vector3(),
+    pickup = new T.Vector3(),
+    localReach = new T.Vector3(),
+    correction = new T.Vector3()
+  let previousItem: T.Object3D | undefined,
+    pickupTime = 1,
+    dip = 0,
+    protract = 0
   const root = new T.Group()
   root.name = 'loft5.body'
   root.userData.pickThrough = root.userData.loftBody = true
@@ -91,8 +132,8 @@ export function createBody(scene: T.Scene, camera: T.PerspectiveCamera) {
       shoe: clothes.part(root, 'shoe', suffix),
       sleeve: clothes.part(root, 'sleeve', suffix),
       forearm: clothes.part(root, 'forearm', suffix),
-      arm: hinge(lengths.sleeve, lengths.forearm, true),
-      leg: hinge(lengths.thigh, lengths.shin, false),
+      arm: hinge(lengths.sleeve, lengths.forearm, true, side, contacts),
+      leg: hinge(lengths.thigh, lengths.shin, false, side, contacts),
       hip: new T.Vector3(),
       wrist: new T.Vector3(),
       turn: new T.Quaternion(),
@@ -133,6 +174,11 @@ export function createBody(scene: T.Scene, camera: T.PerspectiveCamera) {
     const { x, y, z, grounded = true, reduced = false, crouch = 0, seated = 0 } = frame
     const yaw = degToRad(frame.yaw),
       pitch = degToRad(frame.pitch)
+    contacts?.begin(x, y, z, yaw)
+    const reachPoint =
+      frame.reach && world && frame.reachId
+        ? socketPoint(world, frame.reachId, frame.reach, socket)
+        : frame.reach
     const dx = x - root.position.x,
       dz = z - root.position.z,
       dy = y - root.position.y
@@ -179,16 +225,40 @@ export function createBody(scene: T.Scene, camera: T.PerspectiveCamera) {
     bow = approach(bow, smoothstep(-pitch, 0.36, 1.39), 13)
     push = approach(push, -movement.z * run, 12)
     reach = approach(reach, frame.reach && !frame.held ? 1 : 0, frame.reach ? 23 : 12)
+    if (frame.held?.object !== previousItem) {
+      previousItem = frame.held?.object
+      pickupTime = 0
+      if (previousItem) pickup.copy(previousItem.position)
+    }
+    pickupTime += dt
+    const gathering = previousItem && !reduced ? 1 - smoothstep(pickupTime, 0.085, 0.38) : 0
+    const goal = gathering ? pickup : reachPoint
+    if (goal) localReach.copy(goal).sub(root.position).applyQuaternion(inverse)
+    else localReach.set(0, 0, 0)
+    // Low contacts recruit the knees and torso. Clamp the shoulder travel
+    // even for a remote switch. No head bob is added for reduced motion.
+    const seek = grounded && goal ? Math.max(gathering, reach) : 0
+    const targetDrop = clamp(1.31 - 0.49 * crouch - 0.44 * seated - localReach.y, 0, 1.1)
+    const toward = clamp(-localReach.z, 0, 1)
+    dip = approach(dip, seek * targetDrop * (1 - seated), goal ? 18 : 11)
+    protract = approach(protract, seek * smoothstep(toward, 0.2, 0.77), goal ? 24 : 12)
     const yawOffset = twist + pass * (frame.held ? 0.67 : 1.16)
-    const lean = 0.12 * bow + 0.27 * crouch + 0.09 * push + 0.11 * reach
-    const leanHeight = reduced ? 0 : 0.036 * bow + landing
+    const lean = 0.12 * bow + 0.27 * crouch + 0.09 * push + 0.11 * reach + 0.29 * dip + 0.119 * protract
+    const leanHeight = reduced ? 0 : 0.036 * bow + landing + 0.141 * dip
     const eye = (frame.eyeHeight ?? 1.59 - 0.5 * crouch - 0.46 * seated) + bob.height + rise - leanHeight
     camera.position.set(x, y + eye, z)
     camera.rotation.set(pitch + bob.pitch, -yaw, bob.roll, 'YXZ')
     camera.updateMatrixWorld()
     const swing = Math.cos(phase * Math.PI) * weight
     const shift = Math.sin(phase * Math.PI) * weight * 0.017
-    jacket.position.set(shift, eye - 0.186, 0.082 + 0.081 * bow - 0.051 * reach - 0.025 * push)
+    jacket.position.set(
+      shift,
+      eye - 0.186 - 0.097 * dip,
+      Math.max(
+        0.052 + 0.032 * bow,
+        0.082 + 0.081 * bow - 0.027 * reach - 0.025 * push - 0.049 * protract - 0.025 * dip,
+      ),
+    )
     jacket.position.applyAxisAngle(up, yawOffset)
     jacket.rotation.set(-lean, yawOffset - swing * 0.063, -0.013 * lateral, 'YXZ')
     hips.position.set(0, -0.484, 0).applyQuaternion(jacket.quaternion).add(jacket.position)
@@ -221,6 +291,15 @@ export function createBody(scene: T.Scene, camera: T.PerspectiveCamera) {
           break
         }
       }
+      if (contacts && grounded && !seated) {
+        shoe.position.y = lengths.ankle + stair
+        contacts.avoid(shoe.position, 0.092)
+        if (frame.floor) {
+          tmp.copy(shoe.position).applyQuaternion(root.quaternion)
+          const candidate = frame.floor(x + tmp.x, z + tmp.z) - y
+          if (Number.isFinite(candidate) && Math.abs(candidate) <= 0.205) stair = candidate
+        }
+      }
       shoe.position.y = lengths.ankle + stair + lift * (0.106 + 0.11 * run) + tuck * (side > 0 ? 0.074 : 0.13)
       shoe.rotation.set(-lift * (0.19 + 0.28 * run) - tuck * 0.24, yawOffset - side * 0.097, 0, 'YXZ')
       hip
@@ -241,6 +320,15 @@ export function createBody(scene: T.Scene, camera: T.PerspectiveCamera) {
         .set(side * 0.185, 0, 0)
         .applyQuaternion(jacket.quaternion)
         .add(jacket.position)
+      if (goal && (side > 0 || gathering)) {
+        correction.subVectors(localReach, shoulder).clampLength(0, 1.1)
+        shoulder.addScaledVector(correction, 0.052 * seek)
+      }
+      if (contacts) {
+        correction.copy(shoulder)
+        contacts.avoid(correction, 0.051)
+        shoulder.add(correction.sub(shoulder).clampLength(0, 0.062))
+      }
     }
     const held = hold(
       dt,
@@ -276,17 +364,43 @@ export function createBody(scene: T.Scene, camera: T.PerspectiveCamera) {
           'YXZ',
         ),
       )
-      if (pointing && frame.reach) {
-        const aim = hint.copy(frame.reach).sub(root.position).applyQuaternion(inverse).sub(shoulder)
-        const distance = Math.max(0, aim.length() - 0.1562)
-        aim.normalize()
-        turn.slerp(target.setFromUnitVectors(indexAxis, aim), pointing)
-        tmp.lerp(aim.multiplyScalar(distance).add(shoulder), pointing)
+      const horizontal = pointing && world?.drawers.some((q) => q.id === frame.reachId)
+      const grasp =
+        !!pointing &&
+        (horizontal ||
+          world?.doors.some((d) => d.id === frame.reachId && d.progress < 0.93) ||
+          world?.devices.stations.get(frame.reachId ?? '')?.kind === 'fridge')
+      if (pointing && reachPoint) {
+        const aim = hint.copy(reachPoint).sub(root.position).applyQuaternion(inverse).sub(shoulder)
+        const distance = aim.length()
+        aim.multiplyScalar(1 / Math.max(distance, 1e-8))
+        target.setFromUnitVectors(indexAxis, aim)
+        if (grasp) {
+          // Rotate over a horizontal pull, leave the wrist vertical for a
+          // fridge. Solve the wrist from the measured pad after flexion.
+          const closure = smoothstep(pointing, 0.53, 0.98)
+          if (horizontal) target.multiply(roll.setFromAxisAngle(indexAxis, -1.34 * closure))
+          limb.curl(dt, 0, held.turn, pointing, closure)
+          correction.copy(palm.userData.pads[0]).applyQuaternion(target)
+          aim.multiplyScalar(distance).sub(correction)
+        } else aim.multiplyScalar(Math.max(0, distance - 0.1562))
+        turn.slerp(target, pointing)
+        tmp.lerp(aim.add(shoulder), pointing)
       }
       const contact = held.amount * grip.weight
       if (contact) {
         tmp.lerp(hint.addVectors(held.pos, grip.offset), contact)
         turn.slerp(grip.rotation, contact)
+      }
+      // Keep the relaxed knuckles clear of the wall when turning or
+      // crouching. A grip already uses the carried object's swept envelope.
+      if (contacts && !contact && !pointing) {
+        correction.copy(tmp)
+        const depth = contacts.avoid(correction, 0.091)
+        if (depth > 0) {
+          tmp.copy(correction)
+          tmp.y += Math.min(0.109, Math.sqrt(depth) * 1.25)
+        }
       }
       // Preserve exact surface contacts. Ease only the unloaded return.
       const follow = reset || reduced || contact > 0 || pointing > 0 ? 1 : 1 - Math.exp(-dt * 22)
@@ -294,13 +408,21 @@ export function createBody(scene: T.Scene, camera: T.PerspectiveCamera) {
       limb.turn.slerp(turn, follow)
       limb.gripAmount = lerp(limb.gripAmount, contact, follow)
       hint.set(side * 0.54, -0.97, 0.51).applyAxisAngle(up, yawOffset)
+      if (contacts && !contact && !pointing) contacts.avoid(wrist, 0.068)
+      if (contact || pointing) {
+        // Steer the elbow toward the back of the hand. This unloads the
+        // wrist in a rotated grip while retaining the anatomical bend pole.
+        correction.set(0, 0, -1).applyQuaternion(limb.turn)
+        hint.addScaledVector(correction, -0.43 * Math.max(contact, pointing))
+      }
       arm(sleeve, forearm, shoulder, wrist, hint, dt)
       palm.position.copy(wrist)
       palm.quaternion.copy(limb.turn)
-      limb.curl(dt, limb.gripAmount, held.turn, pointing)
+      if (!grasp) limb.curl(dt, limb.gripAmount, held.turn, pointing)
     }
   }
   const angles = new T.Euler(),
+    roll = new T.Quaternion(),
     target = new T.Quaternion(),
     indexAxis = new T.Vector3(-0.009, 0.03, -0.153).normalize()
   function dispose() {

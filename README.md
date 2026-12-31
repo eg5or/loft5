@@ -1,6 +1,6 @@
 # LOFT5
 
-[По-русски](README.ru.md) · Private 0.4.0 · Node.js 22.12+ · WebGL 2
+[По-русски](README.ru.md) · Private 0.8.0 · Node.js 22.12+ · WebGL 2
 
 A first-person runtime for measured interiors. One compact JSON plan defines wall cuts, visible door panels, movement bounds and interactive furniture. Agents can inspect a single item, edit it and check the route without reading the whole engine.
 
@@ -11,7 +11,9 @@ npm ci
 npm run check
 ```
 
-Open `demo-dist/LOFT5.html` in a browser. Try picking up the mug from the apartment table and putting it down in another room. In the studio, change the hour, switch on sound and try rain. Run `npm run dev` for live edits. The showcases add a map and [custom decor](examples/dress.ts) outside the base player.
+- Open `demo-dist/LOFT5.html` for [Residence 01](examples/residence.json). Pick up the camera on the coffee table, take a photo with **F** and switch on the TV to see it. In [Atelier 01](docs/atelier.md), start the 3D printer and pause it midway.
+- Open `demo-dist/Studio.html` to edit a plan. Choose **Обмер по схеме → Пример на 40 м² → Открыть в Studio**. Furnish the three rooms and try **Прогулка**. Save the editable JSON before downloading a standalone HTML walk.
+- For live edits run `npm run dev`. Open the root for the showcase or `/studio.html` for the editor. The showcase adds a map and [custom decor](examples/dress.ts) in the simpler scenes.
 
 | Controls | Action |
 | --- | --- |
@@ -19,6 +21,7 @@ Open `demo-dist/LOFT5.html` in a browser. Try picking up the mug from the apartm
 | WASD, Shift, Space | Walk, run, jump or stand up |
 | Hold C or Ctrl | Crouch. Prefer C while walking to avoid browser shortcuts |
 | E or click | Use the centred target, including lamps, seats, doors and drawers |
+| F | Activate the item in hand, e.g. take a photo, turn a page or unseal a bottle |
 | R, mouse, R | Enter inspection, rotate the object, return to carrying |
 | G, Q, P | Place, drop, throw |
 
@@ -30,19 +33,28 @@ Rebuild after source changes with `npm run build`. From the engine root, use new
 
 ```sh
 mkdir -p local
-node bin/loft5.mjs create local/home.json
-node bin/loft5.mjs inspect local/home.json studio
-node bin/loft5.mjs edit local/home.json softbox '{"color":"#b5794b"}'
+node bin/loft5.mjs create local/home.json residence
+node bin/loft5.mjs catalog sofa
+node bin/loft5.mjs inspect local/home.json living
+node bin/loft5.mjs edit local/home.json arco '{"color":"#b5794b"}'
 node bin/loft5.mjs validate local/home.json
 node bin/loft5.mjs walk local/home.json > local/before.json
 node bin/loft5.mjs optimize local/home.json local/compact.json
+node bin/loft5.mjs walk local/compact.json local/before.json > local/after.json
 node bin/loft5.mjs build local/compact.json local/home.html
 node bin/loft5.mjs preview local/home.json
 ```
 
-`create` and `init` copy the studio with an independent save ID. `import SOURCE OUT.json` accepts measured LOFT5 JSON in m/cm/mm or extracts a plan from a LOFT5 HTML export. `edit` validates one item before replacing the plan. `optimize` normalizes defaults and minifies JSON without simplifying geometry. Preview binds to loopback until Ctrl+C.
+`create` starts a project with an independent save ID. Choose `residence`, `atelier`, `apartment`, `courtyard`, `reading` or the default `studio`. `init` also starts from `studio`. `import SOURCE OUT.json` accepts measured LOFT5 JSON in m/cm/mm or extracts a plan from a LOFT5 HTML export. `edit` validates one item before replacing the plan. `optimize` normalizes defaults and minifies JSON without simplifying geometry. Preview binds to loopback until Ctrl+C.
 
 Start with [a minimal plan](skills/loft5-space/SKILL.md). X points east, Z south and Y up. Use metres, the room's northwest corner, each item's floor centre and the bottom face for `props[].y`. Give independent spaces distinct project IDs.
+
+For a drawing, use [Capture](docs/capture.md). Run `npx playwright install chromium` once, then try the included calibration. Review the scale and warnings in `local/flat/evidence.json` and open `local/flat/plan.json` in Studio.
+
+```sh
+node bin/loft5.mjs capture plan examples/capture/rooms.svg local/flat examples/capture/calibration.json
+node bin/loft5.mjs validate local/flat/plan.json
+```
 
 ## Agents and diagnostics
 
@@ -54,9 +66,12 @@ Start at [the main skill](skills/loft5/SKILL.md) and open only the relevant one 
 
 One server instance works on one plan. Read `scene_info`, select with `inspect_item`, supply the current revision to `edit_item` and review a `snapshot`. Re-read after a revision conflict.
 
+To preview a furniture group, call `suggest_layout` with `room` and a `role` of `living`, `bedroom`, `office`, `kitchen` or `bath`. Review the proposed items and omissions. Call `furnish_room` with the same arguments and the returned `revision` to apply the group. Use `loft5 furnish plan.json office.json room-1 office` for a new file.
+
 ```sh
 npx playwright install chromium
 npm run test:browser
+node tools/studio-check.mjs
 node bin/loft5.mjs diagnose local/home.json local/check-01 local/before.json
 ```
 
@@ -65,22 +80,29 @@ node bin/loft5.mjs diagnose local/home.json local/check-01 local/before.json
 ## Embed with a bundler
 
 ```ts
-import { mount, validate } from './dist/index.js'
-import plan from './examples/apartment.json'
+import { mount, readPlan } from './dist/index.js'
+import source from './examples/residence.json'
 
-const issues = validate(plan)
-if (issues.length) throw Error(JSON.stringify(issues))
+const plan = readPlan(JSON.stringify(source))
 const view = mount(document.querySelector<HTMLElement>('#stage')!, plan, { quality: 'auto' })
 view.configure({ hour: 19, weather: 'rain' })
 // On navigation or replacement call view.dispose().
 ```
 
-Use a container with nonzero width and height. See [types](src/types.ts) for controls and callbacks. In Node use `compile(plan)`. The world's `move(dx,dz)` takes displacements in metres. The runtime's `move(forward,right)` sets speeds in metres per second. Check the boolean returned by `view.world.relocate(id,x,z)` when moving furniture. State uses `plan.id` or `storageKey` in localStorage. Pass `storageKey: false` to disable it. Use preview on a fixed port if file URL storage is restricted.
+Use a container with nonzero width and height. See [types](src/types.ts) for controls and callbacks. In Node use `compile(plan)`. The world's `move(dx,dz)` takes displacements in metres. The runtime's `move(forward,right)` sets speeds in metres per second. Check the boolean returned by `view.world.relocate(id,x,z)` when moving furniture. [Local state](docs/persistence.md) uses `plan.id` or `storageKey` in localStorage. Pass `storageKey: false` to disable it. Use preview on a fixed port if file URL storage is restricted.
 
 ## Scope
 
 - **0.2** adds a procedural avatar, regrips, seating, stairs, drawers and movable props. Rapier initializes on first pickup and uses a 1/120 s step and continuous collision detection. Unusual prop shapes may require grip adjustment.
-- **0.3** adds materials, floor reflections, indirect lighting, contact shadows, exposure, bloom, light shafts, weather, local audio and automatic quality. The renderer budgets three direct lamps and one primary shaft per room.
-- **0.4** adds CLI, MCP, skills and browser diagnostics. Plans describe one level of axis-aligned rooms. Photos and videos are manual references. Custom GLBs need project code.
+- **0.3** adds materials, floor reflections, indirect lighting, contact shadows, exposure, bloom, light shafts, weather, local audio and automatic quality. The renderer budgets three direct lamps overall and one primary shaft per room.
+- **0.4** adds the CLI, MCP, agent guides and browser diagnostics.
+- **0.5** adds [parametric furniture](docs/collection.md), 90 material variants and [interactive devices](docs/devices.md). Query one group with `catalog kitchen` or list finishes with `catalog materials`.
+- **0.6** adds calibrated tracing, RoomPlan JSON and ASCII DXF import, local photo and video review. PDF needs Poppler and video needs FFmpeg. Verify estimates against measurements.
+- **0.7** adds [Studio](docs/studio.md) with a 2D plan, orbital 3D view, walk mode and undo. Walk mode leaves the editable plan unchanged.
+- **0.8** adds [lighting and atmosphere](docs/lighting.md), [hand contacts](docs/contacts.md), door-based visibility and [asset packing](docs/pack.md). `pack` produces a separate static snapshot for inspection. The live player still generates its own geometry and textures.
 
-Keep personal plans and images outside the repository. HTML exports include the source plan and metadata. No distribution license has been granted for the original code. Standalone exports include the Three.js and Rapier licenses.
+The [render budget](docs/bench.md) defaults to at most 1920×1080 on desktop and 1280×720 with a coarse pointer. For up to 3840×2160 on desktop choose **High** and **Up to 4K**. In code use `view.configure({ quality: 'high', resolution: 'native' })`. Check `view.stats()` for the actual buffer size. Plans cover a single level of axis-aligned rooms. Custom GLBs require project code.
+
+## Privacy and licensing
+
+Keep measurements and photos outside the repository. JSON and CLI-built HTML retain the plan and its metadata. Studio’s HTML export replaces IDs and removes custom book text and extra metadata. **Dimensions and layout remain visible.** Review any copy before sharing. No distribution license has been granted for the original code. Standalone exports include the Three.js and Rapier licenses.

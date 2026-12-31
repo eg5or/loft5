@@ -1,12 +1,18 @@
-import { mount } from '../src/index.js'
+import { mount, printJob } from '../src/index.js'
 import type { Plan, Runtime, Target } from '../src/types.js'
 import apartment from './apartment.json'
 import residence from './residence.json'
+import atelier from './atelier.json'
 import studio from './studio.json'
 import { dress } from './dress.js'
 
 const get = (id: string) => document.getElementById(id)!
-const plans = { residence: residence as Plan, apartment: apartment as Plan, studio: studio as Plan }
+const plans = {
+  atelier: atelier as Plan,
+  residence: residence as Plan,
+  apartment: apartment as Plan,
+  studio: studio as Plan,
+}
 type Scene = keyof typeof plans
 const stage = get('stage')
 const touch = matchMedia('(pointer:coarse)')
@@ -15,15 +21,18 @@ const ctx = map.getContext('2d')!
 const roomNames: Record<string, [string, string]> = {
   living: ['Living & kitchen', 'Кухня-гостиная'],
   loggia: ['Loggia', 'Лоджия'],
-  bedroom: ['Bedroom','Спальня'],
-  dressing: ['Wardrobe','Гардеробная'],
-  office: ['Home office','Кабинет'],
-  hall: ['Entrance','Прихожая'],
-  bath: ['Bathroom','Ванная'],
+  bedroom: ['Bedroom', 'Спальня'],
+  dressing: ['Wardrobe', 'Гардеробная'],
+  office: ['Home office', 'Кабинет'],
+  hall: ['Entrance', 'Прихожая'],
+  bath: ['Bathroom', 'Ванная'],
   lounge: ['Living room', 'Гостиная'],
   study: ['Study', 'Кабинет'],
   dining: ['Dining room', 'Столовая'],
-  salon:['Lounge','Зал'],nook:['Bedroom','Спальня'],
+  salon: ['Lounge', 'Зал'],
+  nook: ['Bedroom', 'Спальня'],
+  workshop: ['Workshop', 'Мастерская'],
+  sunroom: ['Sunroom', 'Лоджия'],
   studio: ['Studio', 'Студия'],
   library: ['Library', 'Библиотека'],
 }
@@ -63,6 +72,7 @@ function localize() {
   get('language').title = ru ? 'English' : 'Русский'
   get('reset').title = ru ? 'Вернуться ко входу' : 'Reset view'
   get('reset').setAttribute('aria-label', get('reset').title)
+  get('atelier').textContent = ru ? 'Ателье' : 'Atelier'
   get('apartment').textContent = ru ? 'Квартира' : 'Apartment'
   get('studio').textContent = ru ? 'Студия' : 'Studio'
   const locked = Boolean(document.pointerLockElement)
@@ -88,12 +98,23 @@ function localize() {
   lastRoom = ''
 }
 
+let nextMeter=0
 function paint() {
   if (!app) return
   frame = requestAnimationFrame(paint)
   const p = app.world.plan
   const { x, z } = app.camera.position
   const yaw = app.camera.rotation.y
+  if (scene === 'atelier') get('print').hidden = !app.world.devices.stations.get('press')?.active
+  if (!get('settings').hidden && performance.now()>nextMeter) {
+    nextMeter=performance.now()+350
+    const info = get('frameSize')
+    if (info) {
+      const stats = app.stats(),
+        txt = stats.width + ' × ' + stats.height + '  ·  ' + Math.round(stats.fps) + ' FPS'
+      if (info.textContent !== txt) info.textContent = txt
+    }
+  }
   if (lastRoom && x === px && z === pz && angle === yaw) return
   px = x
   pz = z
@@ -196,6 +217,7 @@ function show(next: Scene) {
   app?.dispose()
   app = undefined
   scene = next
+  get('print').hidden = true
   lastRoom = ''
   labelAction(null)
   for (const id of Object.keys(plans)) get(id).setAttribute('aria-pressed', String(id === scene))
@@ -204,12 +226,21 @@ function show(next: Scene) {
     app = mount(stage, plans[scene], {
       onTarget: labelAction,
       onMessage: notify,
+      plugins:
+        scene === 'atelier'
+          ? [
+              printJob('press', 45, (p) => {
+                get('print').textContent = (lang ? 'Печать ' : 'Printing ') + Math.round(p * 100) + '%'
+                get('print').hidden = false
+              }),
+            ]
+          : [],
       ...environment(),
       hour: hour ?? (scene === 'studio' ? 19 : 15.5),
     })
     app.renderer.domElement.setAttribute('aria-describedby', 'keys')
     app.renderer.shadowMap.enabled = true
-    if(scene!=='residence') dress(app.scene, plans[scene])
+    if (plans[scene].style !== 'residence') dress(app.scene, plans[scene])
     settings()
     shortcuts()
     paint()
@@ -222,7 +253,8 @@ function show(next: Scene) {
   }
 }
 
-get('residence').onclick=()=>show('residence')
+get('atelier').onclick = () => show('atelier')
+get('residence').onclick = () => show('residence')
 get('apartment').onclick = () => show('apartment')
 get('studio').onclick = () => show('studio')
 get('reset').onclick = () => show(scene)
@@ -234,11 +266,12 @@ get('language').onclick = () => {
 document.addEventListener('pointerlockchange', localize)
 
 let hour: number | undefined
+let resolution: 'balanced' | 'native' = 'balanced'
 let quality: 'auto' | 'high' | 'medium' | 'low' = 'auto',
   weather: 'clear' | 'rain' | 'snow' = 'clear',
   muted = true
 function environment() {
-  return { quality, weather, muted }
+  return { quality, weather, muted, resolution }
 }
 function text(en: string, ru: string) {
   return lang ? ru : en
@@ -278,9 +311,16 @@ function shortcuts() {
         ['crouch', text('Crouch', 'Присесть')],
         ['jump', text('Jump', 'Прыжок')],
       ]
-  if(held&&app?.world.devices.things.has(held.id)){
-    const command={mug:text('Drink','Выпить'),bottle:text('Cap','Крышка'),book:text('Turn page','Листать'),camera:text('Photo','Снять'),box:text('Flame','Огонь'),crate:''}[held.kind]
-    if(command)actions.unshift(['activate','F · '+command])
+  if (held && app?.world.devices.things.has(held.id)) {
+    const command = {
+      mug: text('Drink', 'Выпить'),
+      bottle: text('Cap', 'Крышка'),
+      book: text('Turn page', 'Листать'),
+      camera: text('Photo', 'Снять'),
+      box: text('Flame', 'Огонь'),
+      crate: '',
+    }[held.kind]
+    if (command) actions.unshift(['activate', 'F · ' + command])
   }
   root.classList.toggle('carrying', !!held)
   for (const [cmd, label] of actions) {
@@ -294,6 +334,9 @@ function settings() {
   const title = document.createElement('strong')
   title.textContent = text('Room settings', 'Настройки комнаты')
   root.append(title)
+  const meter = document.createElement('small')
+  meter.id = 'frameSize'
+  root.append(meter)
   const opts = get('options')
   opts.setAttribute('aria-label', title.textContent)
   const t = document.createElement('label')
@@ -348,6 +391,19 @@ function settings() {
       app?.configure({ quality })
     },
   )
+  if (!touch.matches) {
+    choices<typeof resolution>(
+      resolution,
+      [
+        ['balanced', text('Up to 1080p', 'До 1080p')],
+        ['native', text('Up to 4K · High', 'До 4K · Макс.')],
+      ],
+      (v) => {
+        resolution = v
+        app?.configure({ resolution })
+      },
+    )
+  }
   const sound = button(root, '', () => {
     muted = !muted
     app?.configure({ muted })
@@ -364,8 +420,8 @@ function settings() {
         'Идите с помощью круга слева. Проведите пальцем для обзора или поворота предмета. Наведите точку и коснитесь экрана для действия.',
       )
     : text(
-        'C / Ctrl · crouch   Space · jump   E · action   R · inspect   G · place   Q · drop   P · throw',
-        'C / Ctrl · присесть   Пробел · прыжок   E · действие   R · осмотреть   G · поставить   Q · уронить   P · бросить',
+        'C / Ctrl · crouch   Space · jump   E · action   F · use held item   R · inspect   G · place   Q · drop   P · throw',
+        'C / Ctrl · присесть   Пробел · прыжок   E · действие   F · использовать в руках   R · осмотреть   G · поставить   Q · уронить   P · бросить',
       )
   root.append(info)
   button(root, text('Restore original layout', 'Вернуть предметы на места'), () => {

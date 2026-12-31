@@ -145,19 +145,43 @@ export function foam(b: Batch) {
   const parts = b.build()
   for (const [key, mesh] of parts) {
     if (key !== (b.o.material ?? 'boucle')) continue
-    const p = mesh.geometry.attributes.position
+    const p = mesh.geometry.attributes.position,
+      n = mesh.geometry.attributes.normal
     const affect: number[] = [],
       rest: number[] = [],
-      pressure: number[] = []
+      pressure: number[] = [],
+      left: number[] = [],
+      front: number[] = []
+    const normals: number[] = []
+    // Two seat-bone wells and a shallower thigh load; a small raised ring
+    // displaces the filling. The gradient tilts each original welded normal.
+    const sink = (x: number, z: number) => {
+      const dz = z - d * 0.076
+      const outer = (x / 0.32) ** 2 + (dz / 0.266) ** 2
+      const wells = Math.exp(-((Math.abs(x) - 0.101) ** 2 / 0.0114 + (dz * dz) / 0.027))
+      const thighs = Math.exp(-((Math.abs(x) - 0.111) ** 2 / 0.018 + (dz - 0.142) ** 2 / 0.033))
+      return (
+        Math.min(0.047, h * 0.051) *
+        (0.48 * Math.exp(-outer) + 0.49 * wells + 0.29 * thighs - 0.15 * Math.exp(-0.78 * outer))
+      )
+    }
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i),
         y = p.getY(i),
         z = p.getZ(i)
-      const pad = Math.exp(-((x / 0.285) ** 2 + ((z - d * 0.115) / 0.26) ** 2))
-      if (pad < 0.01 || y < h * 0.4 || y > h * 0.55 || Math.abs(x) > w * 0.39) continue
+      const fade =
+        T.MathUtils.smoothstep(y, h * 0.38, h * 0.493) *
+        (1 - T.MathUtils.smoothstep(y, h * 0.53, h * 0.61)) *
+        (1 - T.MathUtils.smoothstep(Math.abs(x) / w, 0.33, 0.41))
+      if (!fade || Math.abs(z) > 0.51 * d) continue
+      const depression = sink(x, z) * fade
+      if (Math.abs(depression) < 0.00015) continue
       affect.push(i)
       rest.push(y)
-      pressure.push(pad * T.MathUtils.smoothstep(y, h * 0.4, h * 0.497) * Math.min(0.035, h * 0.043))
+      pressure.push(depression)
+      normals.push(n.getX(i), n.getY(i), n.getZ(i))
+      left.push(fade * (sink(x + 0.001, z) - sink(x - 0.001, z)) * 500)
+      front.push(fade * (sink(x, z + 0.001) - sink(x, z - 0.001)) * 500)
     }
     let load = 0
     b.lib.steps.push((dt) => {
@@ -165,8 +189,15 @@ export function foam(b: Batch) {
       if (load === goal) return
       load = T.MathUtils.damp(load, goal, goal ? 10 : 6, dt)
       if (Math.abs(load - goal) < 0.002) load = goal
-      for (let i = 0; i < affect.length; i++) p.setY(affect[i], rest[i] - pressure[i] * load)
-      p.needsUpdate = true
+      for (let i = 0; i < affect.length; i++) {
+        p.setY(affect[i], rest[i] - pressure[i] * load)
+        const ny = normals[i * 3 + 1]
+        const nx = normals[i * 3] + ny * left[i] * load,
+          nz = normals[i * 3 + 2] + ny * front[i] * load
+        const norm = load ? 1 / Math.max(0.000001, Math.sqrt(nx * nx + ny * ny + nz * nz)) : 1
+        n.setXYZ(affect[i], nx * norm, ny * norm, nz * norm)
+      }
+      n.needsUpdate = p.needsUpdate = true
     })
   }
 }

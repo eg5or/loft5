@@ -1,4 +1,6 @@
+import type {roomDraw} from './portals.js'
 import * as T from 'three'
+import { contactFilter } from './atmosphere-contact.js'
 import type { EffectSettings } from './effects.js'
 
 /** One reflected view for the whole slab. Projective sampling stays locked to
@@ -63,6 +65,7 @@ export function optics(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Pers
   const mirror = mirrorView()
   const reflected = new T.WebGLRenderTarget(1, 1, { type, minFilter: filter, generateMipmaps: true })
   const image = new T.WebGLRenderTarget(1, 1, { type })
+  image.depthTexture = new T.DepthTexture(1, 1, T.UnsignedIntType)
   const glow = new T.WebGLRenderTarget(1, 1, {
     type,
     depthBuffer: false,
@@ -83,6 +86,9 @@ export function optics(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Pers
     gain: { value: null as T.Texture | null },
     halo: { value: null as T.Texture | null },
     resolveEdges: { value: true },
+    loftDepth: { value: image.depthTexture },
+    loftLens: { value: new T.Vector4() },
+    loftCorners: { value: false },
     speed: { value: 1 },
     hasGain: { value: false },
     hasGlow: { value: false },
@@ -127,7 +133,9 @@ export function optics(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Pers
       vec3 color = bright(vec2(-1.,1.)) + bright(vec2(1.)) + bright(vec2(-1.)) + bright(vec2(1.,-1.));
       gl_FragColor = vec4(color * .25,1.);
     }`)
-  const develop = shader(`
+  const develop = shader(
+    contactFilter +
+      `
     void main() {
       vec3 rgb = texture2D(frame,coord).rgb;
       if (resolveEdges) {
@@ -140,14 +148,17 @@ export function optics(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Pers
         float contrast = dot(difference, vec3(.2126,.7152,.0722));
         rgb = mix(rgb,(a+b+c+d)*.25,.33 * smoothstep(.08,.38,contrast));
       }
+      if (loftCorners) rgb *= loftCreases();
       if (hasGlow) {
-        rgb += .125 * textureLod(halo,coord,1.35).rgb + .091 * textureLod(halo,coord,2.87).rgb;
+        vec3 bloom=.071 * textureLod(halo,coord,1.35).rgb + .055 * textureLod(halo,coord,2.87).rgb;
+        rgb += bloom/(1.+.18*bloom);
       }
       if (hasGain) rgb *= 2. * texture2D(gain,vec2(.5)).r;
       gl_FragColor = vec4(rgb,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
-    }`)
+    }`,
+  )
 
   const plane = new T.Mesh(new T.PlaneGeometry(2, 2), develop)
   plane.frustumCulled = false
@@ -158,7 +169,17 @@ export function optics(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Pers
   }
 
   let metered = false
-  function render(dt: number, config: EffectSettings, floors: T.Mesh[]) {
+  // The oblique mirror clips at the floor. A wall between the virtual eye
+  // and a reflected sample can be below this plane. Keep this pass unchanged.
+  function main(visibility?:ReturnType<typeof roomDraw>){
+    try{
+      visibility?.begin(camera.position)
+      renderer.render(scene,camera)
+    }finally{
+      visibility?.end()
+    }
+  }
+  function render(dt:number,config:EffectSettings,floors:T.Mesh[],visibility?:ReturnType<typeof roomDraw>){
     const { quality, bloom, exposure, reflections } = config
     const saved = renderer.getRenderTarget()
     const auto = renderer.info.autoReset
@@ -186,12 +207,12 @@ export function optics(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Pers
       metered &&= exposure
       if (!bloom && !exposure) {
         renderer.setRenderTarget(saved)
-        renderer.render(scene, camera)
+        main(visibility)
         return
       }
       image.setSize(Math.max(w, 1), Math.max(h, 1))
       renderer.setRenderTarget(image)
-      renderer.render(scene, camera)
+      main(visibility)
       if (exposure) {
         parameters.speed.value = metered ? 1 - Math.exp(-2.2 * dt) : 1
         parameters.gain.value = metered ? reading.texture : null
@@ -207,6 +228,13 @@ export function optics(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Pers
         pass(threshold, glow)
         parameters.halo.value = glow.texture
       }
+      const {
+        near,
+        far,
+        projectionMatrix: { elements: m },
+      } = camera
+      parameters.loftLens.value.set((near * far) / (far - near), far / (far - near), m[0] * 0.5, m[5] * 0.5)
+      parameters.loftCorners.value = config.contacts !== false && quality === 'high'
       parameters.resolveEdges.value = quality !== 'low'
       parameters.hasGain.value = exposure
       parameters.hasGlow.value = bloom

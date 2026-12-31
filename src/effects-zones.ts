@@ -65,7 +65,7 @@ export function zoneCache(world: World, shared: Record<string, T.IUniform>) {
   function register(mesh: T.Mesh, room: Room, name: string, object?: string) {
     if (!(mesh.material instanceof T.MeshStandardMaterial) || !Object.hasOwn(finishes, name)) return
     const shade = mesh.material.emissive.getHex() !== 0
-    const kind:Finish = shade ? 'fabric' : (mesh.material.userData.finish?.pattern ?? name as Finish)
+    const kind: Finish = shade ? 'fabric' : (mesh.material.userData.finish?.pattern ?? (name as Finish))
     surfaces.push({ mesh, room, kind, object })
   }
 
@@ -89,6 +89,7 @@ export function zoneCache(world: World, shared: Record<string, T.IUniform>) {
       .lerp(new T.Color(room.floor ?? '#947052'), 0.26)
       .lerp(new T.Color(1, 1, 1), 0.43)
     const zone = {
+      loftScale: { value: world.plan.style === 'residence' ? 0.79 : 1 },
       loftRoom: { value: new T.Vector4(...room.at, ...room.size) },
       loftField: { value: field.texture },
       loftReturn: { value: bounce },

@@ -1,3 +1,5 @@
+import metadata from '../package.json' with { type: 'json' }
+import { roomPresets } from '../dist/furnish.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
@@ -5,7 +7,7 @@ import { inspect } from './project.mjs'
 
 export async function serve(project) {
   project.read()
-  const server = new McpServer({ name: 'loft5', version: '0.4.0' })
+  const server = new McpServer({ name: 'loft5', version: metadata.version })
   const id = z.string().min(1)
   function register(name, description, inputSchema, handle) {
     server.registerTool(
@@ -13,7 +15,7 @@ export async function serve(project) {
       {
         description,
         inputSchema: z.strictObject(inputSchema),
-        annotations: { readOnlyHint: name !== 'edit_item' },
+        annotations: { readOnlyHint: !['edit_item', 'furnish_room'].includes(name) },
       },
       async (args) => {
         try {
@@ -64,6 +66,19 @@ export async function serve(project) {
       ),
     },
     ({ id, patch, revision }) => project.edit(id, patch, revision),
+  )
+  const layout = { room: id, role: z.enum(roomPresets) }
+  register(
+    'suggest_layout',
+    'Preview a furniture group and clearance checks in one room. No file changes.',
+    layout,
+    ({ room, role }) => project.arrange(room, role),
+  )
+  register(
+    'furnish_room',
+    'Add a furniture group to the bound plan. Use the same room and role as the proposal, with its current revision.',
+    { ...layout, revision: z.string().length(64) },
+    ({ room, role, revision }) => project.arrange(room, role, revision),
   )
   register(
     'snapshot',

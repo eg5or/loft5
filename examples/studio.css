@@ -572,3 +572,110 @@ body.playing #tools {
     max-width: 62vw;
   }
 }
+#trace {
+  margin: 0 13px 15px;
+  width: calc(100% - 26px);
+  background: #453727;
+  color: #fad29f;
+  font-size: 13px;
+  border: 1px solid #6c5539;
+}
+#trace:hover {
+  background: #654826;
+}
+#package {
+  display: grid;
+  gap: 12px;
+  padding: 4px 0 15px;
+}
+#package p {
+  font-size: 13px;
+  color: var(--dim);
+  margin: 0;
+  line-height: 1.55;
+}
+#player {
+  background: var(--accent);
+  color: #2e2112;
+  font-weight: 650;
+}
+
+#properties .prop-note {
+  margin: 3px 0;
+  color: var(--dim);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+#walkActions {
+  position: absolute;
+  top: 14px;
+  right: 12px;
+  max-width: min(94%, 640px);
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+#walkActions button,
+body.playing #use {
+  height: auto;
+  min-height: 40px;
+  background: #201e1bcf;
+  border: 1px solid #fff3;
+  color: #faf6f0;
+  touch-action: manipulation;
+  font-size: 13px;
+  padding: 8px 11px;
+}
+#walkActions button:hover,
+body.playing #use:hover,
+#walkActions button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+body.playing #use {
+  pointer-events: auto;
+  min-width: 102px;
+}
+body.playing #message {
+  pointer-events: none;
+  bottom: 28%;
+}
+@media (pointer: coarse) {
+  #walkActions button,
+  body.playing #use {
+    min-height: 44px;
+  }
+  body.playing #use {
+    bottom: 32px;
+    left: auto;
+    right: 16px;
+    transform: none;
+  }
+}
+
+#properties #furnish {
+  color: #241e19;
+  background: var(--accent);
+  font-weight: 600;
+  min-height: 38px;
+}
+
+#entry {
+  white-space: nowrap;
+  font-size: 13px !important;
+  color: #236559 !important;
+  padding-inline: 12px;
+}
+#entry[aria-pressed='true'] {
+  background: #236559 !important;
+  color: white !important;
+}
+#message {
+  pointer-events: none;
+}
+#recover {
+  margin: 10px 12px 0;
+  color: var(--accent);
+}

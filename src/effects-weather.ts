@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { skyline } from './atmosphere-sky.js'
 import type { Aperture } from './effects-bake.js'
 import type { EffectSettings } from './effects.js'
 
@@ -10,7 +11,11 @@ export function skyAt(hour: number, weather: EffectSettings['weather']) {
   const day = T.MathUtils.smoothstep(altitude, -0.15, 0.26)
   const clear = weather === 'clear' ? 1 : weather === 'snow' ? 0.7 : 0.46
   const sunset = (1 - T.MathUtils.smoothstep(Math.abs(altitude), 0.02, 0.47)) * clear
-  const direction = new T.Vector3(Math.cos(phase), altitude * 0.78, altitude * 0.63).normalize()
+  const direction = new T.Vector3(
+    Math.cos(phase),
+    altitude * 0.78,
+    altitude * (0.315 + 0.315 * altitude ** 4),
+  ).normalize()
   const tint = new T.Color('#96b5ff').lerp(new T.Color('#fff5e3'), day).lerp(new T.Color('#ff9d59'), sunset)
   const sky = new T.Color('#5573b8')
     .multiplyScalar(0.19)
@@ -40,11 +45,12 @@ export function skyUniforms() {
   }
 }
 
-export function glazing(pane: Aperture, sky: ReturnType<typeof skyUniforms>) {
+export function glazing(pane: Aperture, sky: ReturnType<typeof skyUniforms>, city: T.Texture) {
   return new T.ShaderMaterial({
     name: 'loft5/glazing',
     uniforms: {
       ...sky,
+      loftCity: { value: city },
       loftNormal: { value: pane.normal },
       loftSize: { value: new T.Vector2(pane.width, pane.height) },
     },
@@ -76,38 +82,7 @@ export function glazing(pane: Aperture, sky: ReturnType<typeof skyUniforms>) {
                    mix(noiseAt(i + vec2(0.,1.)), noiseAt(i + 1.), f.x), f.y);
       }
 
-      // Each street lies at a different distance beyond the real glazing. Moving
-      // next to a window produces parallax without exterior scene draw calls.
-      vec3 street(vec3 behind, vec2 p, float seed, float haze) {
-        float block = floor(p.x);
-        float type = noiseAt(vec2(block, seed));
-        float units = 3. + floor(type * 5.);
-        float roof = floor(4. + 5. * noiseAt(vec2(seed, block))) - 7.;
-        float height = p.y - roof;
-        float u = fract(p.x) * units;
-        float upper = step(.36 * units, u) * step(u, .55 * units);
-        float stack = .31 * step(abs(u - .73 * units),.115);
-        float mast = .83 * step(abs(u - (.367 + type * .17) * units),.012) * step(.47,type);
-        float silhouette = max(max(mast,stack),max(.38 * upper, .11 * step(.06, u) * step(u, units - .06)));
-        if (height > silhouette) return behind;
-        vec2 uv = vec2(u, height);
-        float tenant = noiseAt(floor(uv) + vec2(block * 13., seed));
-        vec2 cell = fract(uv);
-        float wallShade = .62 + .28 * smoothstep(.08, .12, fract(u / units));
-        wallShade += .14 * step(.89, cell.y) - .16 * step(cell.y, .09);
-        vec3 masonry = mix(vec3(.33,.17,.13), vec3(.56,.51,.43), type) * wallShade;
-        vec3 color = masonry * (loftSky + loftTint * (.048 + .37 * loftDay));
-        if (height < -.14 && abs(cell.x - .5) < .253 && abs(cell.y - .54) < .298) {
-          float bars = step(.023,abs(cell.x - .5)) * step(.027,abs(cell.y - .66));
-          vec3 lamp = vec3(1.,.51,.19) * (1.1 + tenant) * step(.55 + .38 * loftDay, tenant);
-          color = mix(color, lamp + loftSky * (.15 + tenant * .31), bars);
-        }
-        if (height > .045) color *= .48;
-        if (height < -.04 && height > -.12) color *= .64;
-        if (height < -.15 && height > -.245) color += loftTint * .16 * loftDay;
-        if (loftWeather > 1.5 && abs(height - silhouette) < .09) color = loftSky * 1.2;
-        return mix(color, loftSky, haze);
-      }
+      ${skyline}
 
       float flakes(vec2 p, float speed) {
         p += vec2(.23, .95) * loftClock * speed;
@@ -141,27 +116,30 @@ export function glazing(pane: Aperture, sky: ReturnType<typeof skyUniforms>) {
         float dew = 0., drops = 0.;
         if (loftWeather > .5) {
           float cloud = mist(3.2 * metre) + .43 * mist(13. * metre);
-          dew = (1. - smoothstep(.0,.32,border)) * (.13 + .36 * cloud);
+          vec2 swirl=metre-vec2(.45,1.3);
+          float arc=abs(length(swirl*vec2(.69,1.))-.387);
+          float wipe=1.-smoothstep(.043,.13,arc);
+          dew = (1.-.77*wipe) * ((1. - smoothstep(.0,.32,border)) * (.13 + .36 * cloud)
+            + .145*smoothstep(.71,1.12,cloud));
           if (loftWeather < 1.5) {
             vec2 grid = metre * vec2(27., 9.);
-            grid.y += loftClock * (.19 + .56 * noiseAt(vec2(floor(grid.x), 7.)));
+            float lane=noiseAt(vec2(floor(grid.x),7.));
+            grid.y += lane*31.+loftClock*(.16+.68*lane)+.09*sin(2.1*loftClock+lane*37.);
             vec2 id = floor(grid);
             vec2 bead = fract(grid) - .5 + vec2(noiseAt(id) - .5, noiseAt(id + 29.) - .5) * .52;
             bead.y *= 2.17;
-            drops = (1. - smoothstep(.061, .167, length(bead))) * step(.28, noiseAt(id + 7.));
+            float radius=.034+.173*noiseAt(id+8.);
+            float dropMask = 1.-smoothstep(radius*.5,radius,length(bead));
+            drops = dropMask * step(.26, noiseAt(id + 7.));
             slope += bead * drops * .63;
-            dew += .14 * (1. - smoothstep(.01,.035,abs(bead.x))) * step(0.,bead.y);
+            vec2 fine=vec2(metre.x+.09*metre.y,metre.y)*103.;
+            vec2 grains=fract(fine)-.5 + .54*(vec2(noiseAt(floor(fine)),noiseAt(floor(fine)+5.))-.5);
+            float dewPoint=(1.-smoothstep(.01,.152,length(grains)))*step(.78,noiseAt(floor(fine)+4.));
+            drops+=.71*dewPoint*(1.-smoothstep(.3,1.5,fwidth(fine.x)));
+            dew += .14 * (1. - smoothstep(.01,.035,abs(bead.x))) * step(0.,bead.y)*step(.26,noiseAt(id+7.));
           } else dew += .57 * (1. - smoothstep(0.,.001 + .094 * cloud, paneUV.y * loftSize.y));
         }
-        float low = 1. - smoothstep(-.07, .56, ray.y);
-        vec3 color = loftSky * (.78 + low * .43) + loftTint * low * (.038 + .53 * loftDay);
-        float solar = max(0., dot(ray, loftSun));
-        color += loftTint * (pow(solar, 19.) * .62 + pow(solar, 700.) * 6.) * loftBeam;
-        float overcast = step(.5, loftWeather);
-        vec2 scale = vec2(12., 3.2);
-        color = street(color, (metre + 66. * slope) / scale + vec2(41., -.74), 6., .58 + .27 * overcast);
-        color = street(color, (metre + 32. * slope) / scale + vec2(21., .31), 9., .25 + .34 * overcast);
-        color = street(color, (metre + 16. * slope) / scale + vec2(3., 1.28), 4., .06 + .2 * overcast);
+        vec3 color=citySky(ray,metre,slope);
         vec2 nearPoint = metre + slope * 1.4;
         if (loftWeather > 1.5) {
           float snow = flakes(nearPoint * 3.2, 1.3) + flakes((metre + 4. * slope) * 4.1, 1.64);

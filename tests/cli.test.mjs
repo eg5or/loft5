@@ -65,3 +65,24 @@ test('HTML includes a static safe plan, no external scripts and no overwrite', (
   assert.equal(run(1, 'build', 'in.json', 'out.html').ok, false)
   assert.equal(readFileSync(join(cwd, 'out.html'), 'utf8'), html)
 })
+
+test('furnish writes a new plan without replacing the original or existing files', (t) => {
+  const { run, plan, save, cwd } = fixture(t)
+  plan.rooms = [{ id: 'room', at: [0, 0], size: [5, 5] }]
+  plan.doors = []
+  plan.objects = []
+  plan.props = []
+  plan.windows = []
+  plan.spawn = { at: [2.5, 2.7], yaw: 0 }
+  save()
+  const src = readFileSync(join(cwd, 'in.json'), 'utf8')
+  const result = run(0, 'furnish', 'in.json', 'next.json', 'room', 'living')
+  assert.ok(result.objects.length >= 2)
+  assert.ok(result.props.length)
+  assert.equal(run(0, 'validate', 'next.json').ok, true)
+  assert.equal(run(1, 'furnish', 'in.json', 'in.json', 'room', 'living').ok, false)
+  assert.equal(readFileSync(join(cwd, 'in.json'), 'utf8'), src)
+  assert.equal(run(1, 'furnish', 'in.json', 'next.json', 'room', 'office').ok, false)
+  assert.ok(run(0, 'catalog', 'presets').includes('bath'))
+  assert.ok(run(0, 'catalog', 'props').some((p) => p.kind === 'camera'))
+})

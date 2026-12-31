@@ -2,6 +2,7 @@
 <html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>LOFT5 · Walk</title>
+<link rel="icon" href="data:,">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#171c20;color:#fff;font:500 14px system-ui}
@@ -9,7 +10,7 @@ main{position:fixed;inset:0}
 header,footer,button{position:fixed;color:white;background:#1a1918cb;border:1px solid #fff3;border-radius:20px;padding:10px 16px}
 header{left:16px;top:16px;font-weight:800;letter-spacing:1px}
 span{color:#ffbf65}
-footer{bottom:24px;left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none}
+footer{bottom:24px;left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
 header{pointer-events:none}
 i{position:fixed;top:50%;left:50%;width:7px;height:7px;background:white;border-radius:100%;box-shadow:0 0 5px #111;transform:translate(-50%,-50%);pointer-events:none}
 button{display:none;touch-action:none;width:108px;height:108px;border-radius:100%;bottom:82px;left:16px;font-size:30px}
@@ -18,5 +19,6 @@ button{display:none;touch-action:none;width:108px;height:108px;border-radius:100
 <main></main><header>LOFT<span>5</span></header><footer></footer>
 <i></i><button aria-label="Move">✥</button>
 <script type="application/json" id="plan">__PLAN_DATA__</script>
+<!--SETTINGS-->
 <!--PLAYER-->
 </html>

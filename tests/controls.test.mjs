@@ -64,7 +64,32 @@ test(
       await page.keyboard.up(key)
       await page.waitForFunction(() => app.world.player.crouch < 0.1, null, { timeout: 3000 })
     }
-    await page.evaluate(() => app.dispose())
+    const result = await page.evaluate(async (data) => {
+      const host = document.createElement('div')
+      host.style.cssText = 'position:fixed;inset:0;width:180px;height:120px'
+      document.body.append(host)
+      const other = loft.mount(host, data, { storageKey: false, quality: 'low', controls: false })
+      const frame = () => new Promise((r) => requestAnimationFrame(r))
+      await frame()
+      await frame()
+      const gl = app.renderer.getContext()
+      const supported = !!gl.getExtension('WEBGL_lose_context')
+      app.dispose()
+      app.dispose()
+      const live = other.renderer.getContext()
+      const before = other.renderer.info.render.frame
+      for (let i = 0; i < 4; i++) {
+        other.look(5, 0)
+        await frame()
+      }
+      const running =
+        !live.isContextLost() &&
+        live.getError() === live.NO_ERROR &&
+        other.renderer.info.render.frame > before
+      other.dispose()
+      return { closed: !app.renderer.domElement.isConnected && (!supported || gl.isContextLost()), running }
+    }, plan)
+    assert.deepEqual(result, { closed: true, running: true })
     assert.deepEqual(errors, [])
   },
 )

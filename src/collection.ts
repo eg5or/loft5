@@ -104,6 +104,27 @@ function light(b: Batch) {
     shade.position.y = 0
     shade.scale.setScalar(1)
   } else {
+    // A woven skirt with turned hems breaks up the direct view of the bulb.
+    const shell = new T.CylinderGeometry(0.35, 0.5, 1, 80, 5, true)
+    const p = shell.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const factor = 1 + Math.cos(40 * Math.atan2(p.getX(i), p.getZ(i))) * 0.012
+      p.setXYZ(i, p.getX(i) * factor, p.getY(i), p.getZ(i) * factor)
+    }
+    shell.computeVertexNormals()
+    shade.geometry = shell
+    for (const rim of [-1, 1]) {
+      const radius = w * (rim === 1 ? 0.351 : 0.501)
+      b.add(
+        'brass',
+        gold,
+        new T.TorusGeometry(radius, 0.0047, 5, 50),
+        0,
+        h * (0.82 + 0.18 * rim),
+        0,
+        Math.PI * 0.5,
+      )
+    }
     b.cylinder('brass', gold, 0, h * 0.658, 0, w * 0.054, 0.136, w * 0.043)
     b.cylinder('brass', gold, 0, h * 0.994, 0, w * 0.041, 0.015, w * 0.025)
     const plate = new T.Mesh(
@@ -118,6 +139,13 @@ function light(b: Batch) {
     })
   }
   shade.material.color.set(o.color ?? ivory)
+  shade.material.emissive.set('#efab68')
+  const bulb = parent.children.find((n) => n instanceof T.PointLight) as T.PointLight | undefined
+  b.lib.steps.push(() => {
+    const on = b.lib.world.lamps.get(o.id)
+    if (bulb) bulb.intensity = on ? Math.min(2.1, h * 0.87) : 0
+    shade.material.emissiveIntensity = on ? 0.89 : 0
+  })
 }
 
 const library = new Map(catalog.map((s) => [s.asset, s]))

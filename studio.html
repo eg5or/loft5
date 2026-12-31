@@ -10,7 +10,7 @@
 <header>
  <div class="brand">LOFT<span>5</span> <em>Studio</em></div>
  <div id="tools">
-  <button id="open" title="Открыть JSON" aria-label="Открыть JSON" data-icon="folder"></button>
+  <button id="open" title="Открыть план или схему" aria-label="Открыть план или схему" data-icon="folder"></button>
   <button id="export" title="Скачать план" aria-label="Скачать план" data-icon="down"></button>
   <i></i>
   <button id="undo" aria-label="Отменить" title="Отменить" data-icon="undo"></button>
@@ -21,28 +21,34 @@
   <button id="view" data-icon="cube">3D</button>
  </div>
  <button id="walk" data-icon="play">Прогулка</button>
- <input id="file" type="file" accept=".json,application/json" hidden/>
+ <input id="file" type="file" accept=".json,.html,application/json,.png,.jpg,.jpeg,.svg,.webp" hidden/>
 </header>
 <main>
  <aside id="left">
   <div class="heading">Библиотека<button data-close data-icon="close" aria-label="Закрыть"></button></div>
   <div class="filter"><input type="search" id="search" placeholder="Поиск по каталогу" aria-label="Поиск по каталогу"/>
   <select id="category" aria-label="Раздел каталога"></select></div>
+  <button id="trace" data-icon="measure">Обмер по схеме</button>
   <div id="tiles"></div>
  </aside>
  <section id="workspace">
   <div id="stage"></div>
   <div id="project"><strong id="projectName"></strong><small id="meta"></small></div>
   <div class="mobile"><button id="library" data-icon="library" aria-label="Библиотека"></button><button id="details" data-icon="settings" aria-label="Свойства"></button></div>
-  <div id="zoom"><button id="minus" aria-label="Уменьшить">−</button><button id="fit" title="Вписать план">100%</button><button id="plus" aria-label="Увеличить">+</button></div>
-  <div id="cross" hidden></div><div id="use"></div><div id="message" role="status" hidden></div>
+  <div id="zoom"><button id="entry" type="button" aria-pressed="false" title="Выберите место и потяните в сторону взгляда">Точка входа</button><button id="minus" aria-label="Уменьшить">−</button><button id="fit" title="Вписать план">100%</button><button id="plus" aria-label="Увеличить">+</button></div>
+  <div id="cross" hidden></div><button id="use"></button><div id="message" role="status" hidden></div>
  </section>
  <aside id="right">
   <div class="heading">Свойства<button data-close data-icon="close" aria-label="Закрыть"></button></div>
   <div id="properties"></div>
+  <details><summary>Прогулка в одном файле</summary>
+   <div id="package"><p>HTML откроется без сервера. В копии сохранятся размеры, расстановка, время и погода. Личные названия и записи из книг не войдут в копию. Рисунок текстиля и форма листьев могут измениться.</p>
+   <button id="player">Скачать HTML</button></div>
+  </details>
   <details><summary>История</summary><div id="history"></div></details>
  </aside>
 </main>
 <footer><span id="saved"></span><span id="hint"></span><span id="stats"></span></footer>
+<!--OFFLINE-->
 <script type="module" src="/examples/studio.mjs"></script>
 </body></html>

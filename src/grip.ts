@@ -27,7 +27,18 @@ function socket(side: number) {
     turn = new T.Quaternion()
   const thumb = new T.Vector3(),
     alternate = new T.Vector3()
-  const grip = { offset, rotation, thumb, weight: 0, cylinder: 0, handle: 0, shutter: 0, crate: false }
+  const neutral = new T.Quaternion()
+  const grip = {
+    offset,
+    rotation,
+    thumb,
+    release: 0,
+    weight: 0,
+    cylinder: 0,
+    handle: 0,
+    shutter: 0,
+    crate: false,
+  }
   function fit(item: Held, angle: number, tilt: T.Quaternion, inspect: number) {
     const {
       kind,
@@ -113,8 +124,39 @@ function socket(side: number) {
         thumb.lerp(alternate.set(-side * 0.071, 0.019, -0.033), button)
       }
     }
-    offset.applyQuaternion(tilt)
-    rotation.premultiply(tilt)
+    // A palm cannot keep rolling through an inverted pour. Unload the
+    // support hand first, sweep it around the nearest side of the glass,
+    // then let the working hand follow it. Their release windows do not
+    // overlap, and at full inversion both return to the cylindrical wall.
+    let wristTilt = tilt
+    grip.release = 0
+    const pitch = 2 * Math.atan2(tilt.x, tilt.w)
+    if (grip.cylinder || kind === 'book' || kind === 'camera') {
+      // Stagger the transfers. Inspection of a book already presents its
+      // face at 60 degrees, so that grip keeps both pads until that point.
+      const support = side < 0
+      const start = support ? (grip.cylinder ? 48 : 64) : 109
+      const end = support ? 108 : 169
+      const flip = smoothstep(Math.abs(pitch), degToRad(start), degToRad(end))
+      grip.release = 4 * flip * (1 - flip)
+      if (flip > 0) {
+        wristTilt = turn.setFromAxisAngle(xAxis, pitch - Math.sign(pitch) * Math.PI * flip)
+        if (kind === 'bottle') offset.y *= 1 - smoothstep(flip, 0, 0.54)
+        if (kind === 'book') offset.z = lerp(offset.z, side * 0.092 - offset.z, flip)
+        if (kind === 'camera') {
+          // At steep angles the shutter is no longer on the upper edge.
+          // Slide the working hand down to the near side of the body.
+          grip.shutter *= 1 - flip
+          const width = (Math.abs(c) * w + Math.abs(s) * d) * 0.5
+          offset.lerp(alternate.set(side * (width + 0.024), 0, d * 0.37 + 0.042), flip)
+          rotation.slerp(neutral, flip)
+          thumb.lerp(alternate.set(-side * 0.063, 0.017, -0.035), flip)
+        }
+        offset.x += side * 0.036 * grip.release
+      }
+    }
+    offset.applyQuaternion(wristTilt)
+    rotation.premultiply(wristTilt)
   }
   return { fit, grip }
 }
@@ -142,13 +184,14 @@ export function hand(root: T.Group, clothes: ReturnType<typeof wardrobe>, side: 
     point.addScaledVector(direction, length)
     skin.joints[joint + 1].copy(point)
   }
-  function curl(dt: number, amount: number, turn: number, pointAt: number) {
+  function curl(dt: number, amount: number, turn: number, pointAt: number, handle = 0) {
     // Adapted from workshop/regrip: measure object rotation in the hand
     // frame. Unload one finger at a time, offset by two on the other hand.
     if (dt > 0) {
       travel = (travel + Math.min(turn * 2.9, dt * 7)) % 5
       pressure = T.MathUtils.damp(pressure, smoothstep(turn / dt, 0.08, 1.1), 21, dt)
     }
+    amount *= 1 - 0.86 * grip.release
     const relief = (digit: number) => {
       const t = (travel + 5 - digit) % 5
       return t >= 1 ? 0 : Math.sin(t * Math.PI) ** 2 * pressure * amount
@@ -174,6 +217,9 @@ export function hand(root: T.Group, clothes: ReturnType<typeof wardrobe>, side: 
         bend = lerp(bend, (i ? [0.11, 0.78, 1.48] : [1.55, 1.42, 1.3])[j], shutter)
         const idle = (0.17 + i * 0.055) * (1 + j * 1.23) * (i ? 1 + pointAt : 1 - pointAt)
         bend = lerp(idle, bend, amount) - lift * (0.23 + j * 0.039)
+        // A drawer bar needs four flexed fingers rather than an index
+        // press. Leave the pads gathered instead of curling a fist.
+        if (handle) bend = lerp(bend, [-0.134, 0.442, 1.368][j] + i * 0.055, handle)
         const rise =
           spread * 2.3 * (1 - amount) * (1 - pointAt) + (i ? 0 : shutter * amount * [0.79, 0.11, -0.09][j])
         const hook = !i && !j ? amount * grip.handle * 0.21 : 0
@@ -188,6 +234,7 @@ export function hand(root: T.Group, clothes: ReturnType<typeof wardrobe>, side: 
       .set(-side * 0.041, 0.048, -0.081)
       .lerp(grip.thumb, amount)
       .sub(point)
+    if (handle) axis.lerp(pole.set(-side * 0.039, 0.043, -0.063), handle)
     axis.y += relief(4) * 0.013
     const d = clamp(axis.length(), 0.032, 0.085)
     axis.normalize()
@@ -255,7 +302,7 @@ export function carry() {
       : T.MathUtils.damp(inspection, item.examine ?? 0, 16, dt))
     pose.amount = reduced ? 1 : smoothstep(age / duration, 0, 0.46)
     const delta = Math.atan2(Math.sin(yaw - lastYaw), Math.cos(yaw - lastYaw))
-    const speed = heavy ? 4.7 : 7
+    const speed = heavy ? 4.7 : kind === 'mug' || kind === 'bottle' ? 4.25 : 7
     const arc = Math.hypot(delta, spin - lastPitch)
     const blend = reduced || arc < 1e-6 ? 1 : Math.min(1 - Math.exp(-23 * dt), (speed * dt) / arc)
     pose.turn = arc * blend

@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Station, Thing } from './devicesState.js'
 import type { Loose } from './furniture.js'
+import { printer } from './devicesPrinter.js'
 
 // Batch the fixed pieces of each moving part. A fridge door, its handle,
 // hinges and gasket share a draw, independent from the opposite hinge.
@@ -36,8 +37,9 @@ function parts(parent: T.Group, roughness = 0.47, metalness = 0.16) {
     for (const g of pieces) g.dispose()
     return mesh
   }
-  return { box, cylinder, finish }
+  return { add, box, cylinder, finish }
 }
+export type PrinterKit = ReturnType<typeof parts>
 
 const ink = '#201f1d',
   chrome = '#b9b8b2',
@@ -297,6 +299,7 @@ function deviceLight(root: T.Group, x: number, y: number, z: number, r: number, 
 // Reuse the same envelope as the picking and movement solver. No extra
 // point lights are allocated for display indicators or the print head.
 function appliance(root: T.Group, s: Station) {
+  if (s.kind === 'printer') return printer(root, s, parts)
   const [w, h, d] = s.o.size
   const kit = parts(root, 0.44, 0.28)
   const finish = s.o.color ?? '#414646'
@@ -325,47 +328,6 @@ function appliance(root: T.Group, s: Station) {
       light()
       level.visible = s.active
       level.scale.x = 0.64 + 0.32 * Math.sin(time * 0.93)
-    }
-  }
-  if (s.kind === 'printer') {
-    for (const side of [-1, 1])
-      for (const end of [-1, 1]) {
-        kit.box(0.453 * w * side, 0.5 * h, 0.442 * d * end, w * 0.067, h * 0.91, d * 0.057, finish, 0.003)
-      }
-    kit.box(0, 0.081 * h, 0, w, h * 0.162, d, finish, 0.015)
-    kit.box(0, 0.946 * h, 0, w, h * 0.108, d, finish, 0.015)
-    kit.box(0, 0.179 * h, 0, w * 0.765, h * 0.034, d * 0.76, chrome, 0.004)
-    kit.box(0, 0.077 * h, 0.495 * d, w * 0.43, h * 0.083, 0.032 * d, ink, 0.004)
-    kit.finish()
-    const light = deviceLight(root, 0.146 * w, 0.075 * h, 0.511 * d, 0.011 * w, s)
-    const head = new T.Group()
-    root.add(head)
-    const tool = parts(head)
-    tool.box(0, 0.057 * h, 0, 0.178 * w, h * 0.095, d * 0.116, ink, 0.008)
-    tool.cylinder(0, 0.013 * h, 0, 0.019 * w, 0.027 * h, brass, 1.45)
-    tool.finish()
-    const rails = parts(root)
-    rails.box(0, 0, 0, 0.94 * w, h * 0.024, 0.022 * d, chrome)
-    const rail = rails.finish()!
-    const sample = new T.Mesh(
-      new T.CylinderGeometry(0.124 * w, 0.099 * w, 1, 7),
-      new T.MeshStandardMaterial({ color: '#bb6343', roughness: 0.65 }),
-    )
-    root.add(sample)
-    return (time: number) => {
-      light()
-      const progress = s.progress
-      sample.visible = progress > 0
-      sample.scale.y = Math.max(0.0001, 0.538 * h * progress)
-      sample.position.y = 0.196 * h + sample.scale.y * 0.5
-      if (s.active) {
-        head.position.set(
-          0.103 * w * Math.sin(time * 5),
-          0.197 * h + sample.scale.y,
-          0.103 * w * Math.cos(time * 5),
-        )
-      } else head.position.set(0.339 * w, 0.76 * h, 0)
-      rail.position.set(0, head.position.y + 0.053 * h, head.position.z - 0.074 * d)
     }
   }
   if (s.kind === 'speaker') {

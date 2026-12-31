@@ -3,9 +3,15 @@ name: loft5
 description: Build, edit and test first-person 3D spaces with LOFT5. Use for LOFT5, «собери квартиру по плану», or new walkable web interiors with controls, reusable physics, props and lights.
 ---
 
-Locate the checkout via LOFT5_HOME or ~/projects/loft5. Use Node 22.12+, npm ci and npm run build in the engine on first use. Call node "$LOFT5_HOME/bin/loft5.mjs" from the scene project. Use a separate directory for each private space and a unique plan.id. Keep photos, measured plans, exported HTML and reports with the scene owner. Exports embed the plan including metadata.
+Set LOFT5_HOME to the engine checkout. Use Node 22.12+ and run `npm ci` and `npm run build` there on first use. Call `node "$LOFT5_HOME/bin/loft5.mjs"` from the scene project with the arguments below. Give each private scene its own directory and a unique plan.id.
 
-Load only the relevant guide under $LOFT5_HOME/skills/loft5-<topic>/SKILL.md.
+Choose one start.
+
+- For a furnished example use `create scene.json residence` or `create scene.json atelier`. For a small studio use `create scene.json`.
+- For real measurements start with `capture --help` and the reconstruct guide. Confirm dimensions and keep estimates in separate notes.
+- For visual editing run `npm run build:demo` in the engine, open `demo-dist/Studio.html`, and import the plan or trace an image. Save the editable JSON before exporting a walk.
+
+Load only the relevant guide under `$LOFT5_HOME/skills/loft5-<topic>/SKILL.md`.
 
 - space for coordinates, room layout, doors, windows and edits.
 - reconstruct for measured outlines, plans, photos and uncertainty.
@@ -14,4 +20,10 @@ Load only the relevant guide under $LOFT5_HOME/skills/loft5-<topic>/SKILL.md.
 - interactions or character for furniture, props, locomotion and grips.
 - optimize for frame budgets, inspect for diagnosis and regression checks.
 
-Start with create scene.json, validate scene.json and inspect scene.json [ID]. Ask for a single room or item if possible. Use edit scene.json ID PATCH_JSON for a targeted change. Run walk scene.json, resolve diagnostics and build scene.json walk.html to a new file. Preview binds to loopback. If MCP is bound to the project, prefer scene_info → inspect_item → edit_item with the current revision → snapshot. Do not send space data to external tools unless authorised. Report measured results, remaining guesses and platform limits.
+For a tentative layout run `loft5 furnish FILE OUT.json ROOM PRESET` once per room. Use the room ID and one of `living`, `office`, `bedroom`, `kitchen` or `bath`. Review skipped items and run `walk OUT.json` after the quick passage check. Keep the input for undo. Treat placements as estimates.
+
+MCP supports a read-only `suggest_layout` with `room` and `role`. To apply one group, call `furnish_room` with the same inputs and current `revision`.
+
+Run `validate scene.json` then `inspect scene.json`. Request only the relevant room or object with `inspect scene.json ID` and one group with `catalog sofa` or `catalog plant`. For an existing scene use `walk scene.json > before.json` with a fresh output name. Apply `edit scene.json ID PATCH_JSON`, run `walk scene.json before.json > after.json` and inspect `ok`, `issues` and `comparison` before reading any inventory. Run `walk scene.json` for new plans. If MCP is bound to the project, prefer scene_info → inspect_item → edit_item with the current revision → snapshot.
+
+Resolve diagnostics and use `build scene.json walk.html` with a fresh filename. Preview binds to loopback. Keep photos, plans and reports private. CLI HTML includes metadata. Studio HTML removes custom IDs and book text but retains the layout and dimensions. Do not send space data to external tools unless authorised. Report measured results, remaining guesses and platform limits.
