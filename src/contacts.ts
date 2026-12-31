@@ -14,9 +14,9 @@ export function socketPoint(w: World, id: string, hit: T.Vector3, point: T.Vecto
     const alongX = door.alongX
     const side = (alongX ? w.position.z - z : w.position.x - x) >= 0 ? 1 : -1
     const width = alongX ? door.bounds.width : door.bounds.depth
-    const handle = -door.width * 0.5 + width * (1 - 0.085 / door.width)
+    const handle = -door.width * 0.5 + width - 0.085
     // When the leaf fully retracts, press the fixed brass control on the jamb.
-    const exposed = smoothstep(width, 0, 0.13)
+    const exposed = smoothstep(width, 0.068, 0.13)
     const offset = T.MathUtils.lerp(-0.5 * door.width - 0.031, handle, exposed)
     const depth = side * T.MathUtils.lerp(0.062, 0.051, exposed)
     return point.set(x + (alongX ? offset : depth), 1.1 - 0.02 * exposed, z + (alongX ? depth : offset))

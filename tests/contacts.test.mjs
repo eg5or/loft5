@@ -80,7 +80,7 @@ test('door contact follows the animated recess from both rooms and reaches the f
         w.update(0)
         socketPoint(w, d.id, ray, p)
         const a = d.bounds[d.alongX ? 'width' : 'depth']
-        close(p[axis], d.closed[axis] - d.width / 2 + (progress === 1 ? -0.031 : a * (1 - 0.085 / d.width)))
+        close(p[axis], d.closed[axis] - d.width / 2 + (progress === 1 ? -0.031 : a - 0.085))
         close(p[across], d.closed[across] + sign * (progress === 1 ? 0.062 : 0.051))
       }
     }

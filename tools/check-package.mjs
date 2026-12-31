@@ -9,7 +9,8 @@ import { createInterface } from 'node:readline'
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-const archive = resolve(process.argv[2] ?? 'loft5-1.0.0.tgz')
+const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+const archive = resolve(process.argv[2] ?? 'loft5-' + version + '.tgz')
 const tool = (file) => fileURLToPath(new URL(file, import.meta.url))
 const run = (exe, args, cwd) =>
   execFileSync(exe, args, { cwd, encoding: 'utf8', timeout: 120000, env: { ...process.env, NODE_PATH: '' } })

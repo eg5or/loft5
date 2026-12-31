@@ -1,6 +1,6 @@
 # LOFT5
 
-[English](README.md) · Закрытая версия 1.0.0 Stable · Node.js 22.12+ · WebGL 2
+[English](README.md) · Закрытая версия 1.0.1 Stable · Node.js 22.12+ · WebGL 2
 
 [Установка, обновление и откат](docs/release-1.md) · [Инженерный вид](docs/utilities.md) · [Сравнение агентов](docs/trial.md) · [Лицензии](THIRD_PARTY.md)
 

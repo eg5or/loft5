@@ -1,5 +1,11 @@
 # LOFT5
 
+## 1.0.1 · Private
+
+- Recess plaster and skirting behind the wooden door lining. Keep the finished opening, collisions and saved positions unchanged.
+- Light the two stepped trims from their respective rooms, align the wood grain to each board and keep handle size and hand contact stable while sliding.
+- Check reveal depth from both rooms and protect narrow partitions and polygonal corners in regression tests.
+
 ## 1.0.0 · Private Stable
 
 - Versioned runtime, CLI and TypeScript entry. The clean-install test reconstructs a second project and checks the round trip from an offline tour.

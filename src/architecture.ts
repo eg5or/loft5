@@ -138,19 +138,23 @@ export function enclosed(p: XZ[], x: number, z: number, w = 0, d = 0) {
   }
   return edge || odd
 }
-export function fitsEdge(r: Room, axis: number, edge: number, lo: number, hi: number) {
-  if (!r.outline) return true
+// Return the actual supporting segment, which may end before a room's bounding box.
+export function edgeSpan(r: Room, axis: number, edge: number, lo: number, hi: number): XZ | undefined {
+  if (!r.outline) return [r.at[axis], r.at[axis] + r.size[axis]]
   const p = r.outline,
     k = 1 - axis
-  return p.some((a, i) => {
-    const b = p[(i + 1) % p.length]
-    return (
-      Math.abs(a[k] - edge) < eps &&
-      Math.abs(b[k] - edge) < eps &&
-      Math.min(a[axis], b[axis]) <= lo + eps &&
-      Math.max(a[axis], b[axis]) >= hi - eps
-    )
-  })
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i],
+      b = p[(i + 1) % p.length]
+    if (Math.abs(a[k] - edge) >= eps || Math.abs(b[k] - edge) >= eps) continue
+    const l = Math.min(a[axis], b[axis]),
+      h = Math.max(a[axis], b[axis])
+    if (l <= lo + eps && h >= hi - eps) return [l, h]
+  }
+}
+
+export function fitsEdge(r: Room, axis: number, edge: number, lo: number, hi: number) {
+  return !!edgeSpan(r, axis, edge, lo, hi)
 }
 
 export interface Piece extends Bounds {

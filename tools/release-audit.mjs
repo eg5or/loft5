@@ -95,7 +95,7 @@ function audit(archive) {
   const text = (name) => new TextDecoder('utf-8', { fatal: true }).decode(files.get(name))
   const pkg = JSON.parse(text('package.json'))
   const lock = JSON.parse(local('package-lock.json')).packages
-  check(pkg.name === 'loft5' && pkg.version === '1.0.0' && pkg.private === true &&
+  check(pkg.name === 'loft5' && pkg.version === JSON.parse(local('package.json')).version && pkg.private === true &&
     pkg.license === 'UNLICENSED' && pkg.type === 'module', 'Unexpected package metadata')
   check(isDeepStrictEqual(pkg.exports, {
     '.': { types: './dist/index.d.ts', import: './dist/index.js' },

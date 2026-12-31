@@ -1,6 +1,6 @@
 # LOFT5
 
-[По-русски](README.ru.md) · Private 1.0.0 Stable · Node.js 22.12+ · WebGL 2
+[По-русски](README.ru.md) · Private 1.0.1 Stable · Node.js 22.12+ · WebGL 2
 
 [Install, upgrade or roll back](docs/release-1.md) · [Engineering layers](docs/utilities.md) · [Agent comparison](docs/trial.md) · [Licenses](THIRD_PARTY.md)
 

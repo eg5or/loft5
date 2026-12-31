@@ -89,6 +89,13 @@ const relief = `
     vec3 n = abs(loftN);
     vec3 horizontal = n.x > max(n.y,n.z) ? vec3(0.,0.,1.) : vec3(1.,0.,0.);
     vec3 vertical = n.y >= max(n.x,n.z) ? vec3(0.,0.,1.) : vec3(0.,1.,0.);
+    // Keep the grain and its normal perturbation aligned with the boards,
+    // including the underside of a header running along the Z axis.
+    if (loftWear.w != 0. && (n.y >= max(n.x,n.z) ? loftWear.w < 0. : loftOffset.y < abs(loftWear.w))) {
+      vec3 swapAxis = horizontal;
+      horizontal = vertical;
+      vertical = swapAxis;
+    }
     vec3 local = loftFinish.w > .5 ? loftPoint : loftOffset;
     vec2 uv = vec2(dot(local,horizontal),dot(local,vertical)) / loftFinish.x;
     vec4 detail = texture2D(loftDetail,uv);
@@ -158,7 +165,7 @@ export function prepareSurface(
     spec?.wear ?? 0,
     spec ? spec.roughness - finishes[kind][1] : 0,
     kind === 'wood' ? 1 : 0,
-    0,
+    material.userData.grainHeight ?? 0,
   )
   material.customProgramCacheKey = () => 'loft5/surface'
   material.onBeforeCompile = (shader) => {

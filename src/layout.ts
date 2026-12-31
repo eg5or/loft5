@@ -2,7 +2,7 @@ import { area, enclosed, fitsEdge, segment } from './architecture.js'
 import type { Door, Furniture, Plan, Room, XZ } from './types.js'
 
 export const radius = 0.217
-const wall = 0.04
+export const wall = 0.04
 const gap = 1e-6
 
 export interface Bounds {

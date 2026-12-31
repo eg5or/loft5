@@ -1,8 +1,10 @@
+import { edgeSpan } from './architecture.js'
 import { architectureMesh, slabFace } from './architecture-mesh.js'
 import { decorate } from './collection.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { inside } from './layout.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { inside, wall, wallsFor, type Opening } from './layout.js'
 import { steps } from './furniture.js'
 import { makeProp } from './models.js'
 import type { World } from './world.js'
@@ -67,6 +69,75 @@ function batchStatic(scene: T.Scene) {
   }
 }
 
+// The plan describes the finished passage. Leave a rebate behind the timber
+// instead of rendering plaster, skirting and wood at the very same depth.
+// Two neighbouring apertures can share a narrow pier or even touch.
+function doorLinings({ doors, plan }: World) {
+  return doors.map((door) => {
+    const axis = door.alongX ? 0 : 1
+    const cross = 1 - axis
+    const half = door.width / 2
+    let left = 0.064,
+      right = 0.064
+    const rooms = door.between.map((id) => plan.rooms.find((r) => r.id === id)!)
+    // Use the canonical edge accepted by opening(), even for rounded input coordinates.
+    const edge = Math.max(rooms[0].at[cross], rooms[1].at[cross])
+    for (const room of rooms) {
+      const [start, end] = edgeSpan(room, axis, edge, door.at[axis] - half, door.at[axis] + half)!
+      left = Math.min(left, door.at[axis] - half - start)
+      right = Math.min(right, end - door.at[axis] - half)
+    }
+    for (const other of doors) {
+      if (other === door || other.alongX !== door.alongX || Math.abs(other.at[cross] - door.at[cross]) > 1e-6)
+        continue
+      const delta = other.at[axis] - door.at[axis]
+      const space = Math.max(0, (Math.abs(delta) - half - other.width / 2) / 2)
+      if (delta < 0) left = Math.min(left, space)
+      else right = Math.min(right, space)
+    }
+    const a = Math.min(0.026, left * 0.75)
+    const b = Math.min(0.026, right * 0.75)
+    const cut: Opening = { ...door, at: [...door.at], width: door.width + a + b, height: door.height + 0.026 }
+    cut.at[axis] += (b - a) / 2
+    return { door, cut, left, right }
+  })
+}
+
+// Keep the deep reveal as one solid U. A separate stepped architrave on
+// each face picks up light from the room it faces. One draw per U profile.
+function joinery(width: number, height: number, left: number, right: number, casing: boolean) {
+  const members: T.BufferGeometry[] = []
+  const edge = width / 2
+  function board(x: number, y: number, z: number, w: number, h: number, d: number, r: number) {
+    if (w < 1e-6 || h < 1e-6) return
+    const member = new RoundedBoxGeometry(w, h, d, 1, Math.min(w * 0.48, r))
+    members.push(member.translate(x, y, z))
+  }
+  if (!casing) {
+    const l = Math.min(0.036, left),
+      r = Math.min(0.036, right)
+    board(-edge - l / 2, height / 2, 0, l, height, 0.096, 0.0018)
+    board(edge + r / 2, height / 2, 0, r, height, 0.096, 0.0018)
+    board((r - l) / 2, height + 0.018, 0, width + l + r, 0.036, 0.096, 0.0018)
+  } else {
+    // Thin return behind the eased front edge. The skirting terminates inside it.
+    for (const [inset, z, depth, bevel] of [
+      [0.005, 0.046, 0.014, 0.001],
+      [0.011, 0.053, 0.008, 0.002],
+    ]) {
+      const l = Math.max(0, left - (inset > 0.005 ? 0.004 : 0)),
+        r = Math.max(0, right - (inset > 0.005 ? 0.004 : 0))
+      const top = 0.064 - (inset > 0.005 ? 0.004 : 0)
+      board(-edge - (l + inset) / 2, (height + inset) / 2, z, l - inset, height + inset, depth, bevel)
+      board(edge + (r + inset) / 2, (height + inset) / 2, z, r - inset, height + inset, depth, bevel)
+      board((r - l) / 2, height + (top + inset) / 2, z, width + l + r, top - inset, depth, bevel)
+    }
+  }
+  const merged = mergeGeometries(members)
+  for (const g of members) g.dispose()
+  return merged
+}
+
 export function buildScene(world: World) {
   const scene = new T.Scene()
   scene.background = new T.Color('#ded4bd')
@@ -77,9 +148,14 @@ export function buildScene(world: World) {
   const { plan } = world
   const materials = new Map<string, T.MeshStandardMaterial>()
   const geometry = new Map<string, T.BufferGeometry>()
-  function mat(color: string) {
-    if (!materials.has(color)) materials.set(color, new T.MeshStandardMaterial({ color, roughness: 0.76 }))
-    return materials.get(color)!
+  function mat(color: string, grainHeight = 0) {
+    const key = grainHeight ? color + '/' + grainHeight : color
+    if (!materials.has(key)) {
+      const material = new T.MeshStandardMaterial({ color, roughness: 0.76 })
+      if (grainHeight) material.userData.grainHeight = grainHeight
+      materials.set(key, material)
+    }
+    return materials.get(key)!
   }
   function box(
     parent: T.Object3D,
@@ -89,7 +165,7 @@ export function buildScene(world: World) {
     w: number,
     h: number,
     d: number,
-    color: string,
+    color: string | T.MeshStandardMaterial,
     round = 0,
   ) {
     const key = round ? [w, h, d, round].join(',') : 'cube'
@@ -100,7 +176,7 @@ export function buildScene(world: World) {
           ? new RoundedBoxGeometry(w, h, d, 2, Math.min(round, w * 0.49, h * 0.49, d * 0.49))
           : new T.BoxGeometry(),
       )
-    const m = new T.Mesh(geometry.get(key), mat(color))
+    const m = new T.Mesh(geometry.get(key), typeof color === 'string' ? mat(color) : color)
     if (!round) m.scale.set(w, h, d)
     m.position.set(x, y, z)
     parent.add(m)
@@ -125,7 +201,14 @@ export function buildScene(world: World) {
     box(scene, x, -0.05, z, w, 0.1, d, r.floor ?? '#947052').userData = { zone: r.id, surface: 'floor' }
     box(scene, x, plan.height + 0.05, z, w, 0.1, d, '#fcf8f2').userData = { zone: r.id, surface: 'plaster' }
   }
-  for (const b of world.walls) {
+  const linings = doorLinings(world)
+  const plaster = linings.length
+    ? wallsFor(
+        plan,
+        linings.map((s) => s.cut),
+      )
+    : world.walls
+  for (const b of plaster) {
     const h = plan.height - b.bottom
     const panel = box(scene, b.x, b.bottom + h / 2, b.z, b.width, h, b.depth, b.color)
     panel.rotation.y = b.angle ?? 0
@@ -133,8 +216,21 @@ export function buildScene(world: World) {
       zone: b.zone,
       surface: 'plaster',
     }
-    if (!b.bottom)
-      box(scene, b.x, 0.045, b.z, b.width + 0.02, 0.09, b.depth + 0.02, '#b5a48c').rotation.y = b.angle ?? 0
+    if (!b.bottom) {
+      // Only thicken perpendicular to the wall. Extending the ends would
+      // expose skirting inside a narrow pier between two adjacent openings.
+      const alongX = b.angle !== undefined || b.depth === wall
+      box(
+        scene,
+        b.x,
+        0.045,
+        b.z,
+        b.width + (alongX ? 0 : 0.02),
+        0.09,
+        b.depth + (alongX ? 0.02 : 0),
+        '#b5a48c',
+      ).rotation.y = b.angle ?? 0
+    }
   }
   for (const win of plan.windows ?? []) {
     const room = plan.rooms.find((r) => r.id === win.room)!
@@ -163,28 +259,84 @@ export function buildScene(world: World) {
     box(frame, 0, -win.height / 2 - 0.035, 0.043, win.width + 0.12, 0.07, 0.155, '#79523a', 0.009)
   }
   const updates = architectureMesh(world, scene, box, mat)
-  for (const d of world.doors) {
+  for (const { door: d, left, right } of linings) {
     const frame = new T.Group()
     frame.userData.loftId = d.id
     frame.position.set(d.at[0], 0, d.at[1])
     frame.rotation.y = d.alongX ? 0 : -Math.PI / 2
     scene.add(frame)
-    for (const side of [-1, 1]) {
-      box(frame, side * (d.width / 2 + 0.032), d.height / 2, 0, 0.064, d.height, 0.11, '#66452d', 0.005)
-      box(frame, side * (d.width / 2 + 0.031), 1.1, 0, 0.028, 0.14, 0.118, '#bb914b', 0.005)
+    const shape = (casing: boolean) => {
+      const key = ['jamb', d.width, d.height, left, right, casing].join('/')
+      if (!geometry.has(key)) geometry.set(key, joinery(d.width, d.height, left, right, casing))
+      return geometry.get(key)!
     }
-    box(frame, 0, d.height + 0.033, 0, d.width + 0.128, 0.066, 0.11, '#66452d', 0.005)
+    // The sign encodes the long axis of the header for its underside.
+    const grainHeight = d.alongX ? d.height : -d.height
+    const core = new T.Mesh(shape(false), mat('#775239', grainHeight))
+    core.userData = { zone: d.between[0], surface: 'wood' }
+    frame.add(core)
     const panel = new T.Group()
     frame.add(panel)
-    box(panel, 0, d.height / 2, 0, d.width, d.height, 0.05, '#895737')
+    const slab = box(panel, 0, d.height / 2, 0, d.width, d.height, 0.05, mat('#73482f', grainHeight))
+    slab.userData = { zone: d.between[0], surface: 'wood' }
+    const insets: T.Mesh[] = [],
+      handles: T.Mesh[] = []
     for (const side of [-1, 1]) {
-      box(panel, 0, d.height / 2, side * 0.026, d.width - 0.18, d.height - 0.21, 0.004, '#976443')
-      box(panel, d.width / 2 - 0.085, 1.08, side * 0.034, 0.034, 0.28, 0.025, '#452e25', 0.009)
+      const span = side < 0 ? left : right
+      if (span > 0.045) {
+        const button = box(frame, side * (d.width / 2 + 0.031), 1.1, 0, 0.028, 0.14, 0.12, '#bb914b', 0.003)
+        button.material.metalness = 0.56
+        button.material.roughness = 0.32
+      }
+      const sample: [number, number] = d.alongX
+        ? [d.at[0], d.at[1] + side * 0.07]
+        : [d.at[0] - side * 0.07, d.at[1]]
+      const zone =
+        d.between.find((id) =>
+          inside(
+            sample,
+            plan.rooms.find((r) => r.id === id)!,
+          ),
+        ) ?? d.between[0]
+      const trim = new T.Mesh(shape(true), mat('#896044', grainHeight))
+      trim.scale.z = side
+      trim.userData = { zone, surface: 'wood' }
+      frame.add(trim)
+      const inset = box(
+        panel,
+        0,
+        d.height / 2,
+        side * 0.026,
+        d.width - 0.18,
+        d.height - 0.21,
+        0.004,
+        mat('#976443', grainHeight),
+      )
+      inset.userData = { zone, surface: 'wood' }
+      const handle = box(panel, d.width / 2 - 0.085, 1.08, side * 0.034, 0.034, 0.28, 0.025, '#452e25', 0.009)
+      handle.userData = { zone, surface: 'brass' }
+      insets.push(inset)
+      handles.push(handle)
     }
     updates.push(() => {
-      panel.visible = d.progress < 1
-      panel.scale.x = (d.alongX ? d.bounds.width : d.bounds.depth) / d.width
-      panel.position.x = ((panel.scale.x - 1) * d.width) / 2
+      // Clip the leaf at the pocket. The hardware travels rigidly behind the jamb.
+      const width = d.alongX ? d.bounds.width : d.bounds.depth
+      panel.visible = width > 0
+      if (!panel.visible) return
+      const edge = width - d.width / 2
+      slab.scale.x = width
+      slab.position.x = (width - d.width) / 2
+      const exposed = Math.min(d.width - 0.18, width - 0.09)
+      for (const inset of insets) {
+        inset.visible = exposed > 0
+        if (!inset.visible) continue
+        inset.scale.x = exposed
+        inset.position.x = edge - 0.09 - exposed / 2
+      }
+      for (const handle of handles) {
+        handle.position.x = edge - 0.085
+        handle.visible = width > 0.068
+      }
     })
   }
   for (const obj of plan.objects) {
