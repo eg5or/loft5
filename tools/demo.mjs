@@ -12,7 +12,7 @@ const [template, license, bundle] = await Promise.all([
   ),
   build({
     absWorkingDir: fileURLToPath(root),
-    entryPoints: ['examples/demo.ts', 'examples/demo.css'],
+    entryPoints: ['examples/demo.ts', 'examples/demo.css', 'examples/studio.mjs', 'examples/studio.css'],
     outdir: 'demo-dist',
     bundle: true,
     format: 'iife',
@@ -32,9 +32,23 @@ function inline(html, tag, extension, element) {
   return html.replace(tag, () => `<${element}>${file.text}</${element}>`)
 }
 
-if (bundle.outputFiles.length !== 2) throw Error('Offline demo needs self-contained JS and CSS')
-const styled = inline(template, '<link rel="stylesheet" href="/examples/demo.css" />', '.css', 'style')
-const html = inline(styled, '<script type="module" src="/examples/demo.ts"></script>', '.js', 'script')
+if (bundle.outputFiles.length !== 4) throw Error('Offline demo needs self-contained JS and CSS')
+const styled = inline(template, '<link rel="stylesheet" href="/examples/demo.css" />', '/demo.css', 'style')
+const html = inline(styled, '<script type="module" src="/examples/demo.ts"></script>', '/demo.js', 'script')
 await mkdir(new URL('demo-dist/', root), { recursive: true })
 await writeFile(new URL('demo-dist/LOFT5.html', root), `${html}\n<!-- three.js\n${license}\n-->\n`)
 console.log('Offline demo built in demo-dist/LOFT5.html')
+const editor = inline(
+  await read('studio.html'),
+  '<link rel="stylesheet" href="/examples/studio.css"/>',
+  '/studio.css',
+  'style',
+)
+const studio = inline(
+  editor,
+  '<script type="module" src="/examples/studio.mjs"></script>',
+  '/studio.js',
+  'script',
+)
+await writeFile(new URL('demo-dist/Studio.html', root), studio + '\n<!-- three.js\n' + license + '\n-->\n')
+console.log('Offline Studio built in demo-dist/Studio.html')

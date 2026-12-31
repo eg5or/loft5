@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+  <title>LOFT5 Studio · Редактор помещений</title>
+  <link rel="icon" href="data:,"/>
+  <link rel="stylesheet" href="/examples/studio.css"/>
+</head>
+<body>
+<header>
+ <div class="brand">LOFT<span>5</span> <em>Studio</em></div>
+ <div id="tools">
+  <button id="open" title="Открыть JSON" aria-label="Открыть JSON" data-icon="folder"></button>
+  <button id="export" title="Скачать план" aria-label="Скачать план" data-icon="down"></button>
+  <i></i>
+  <button id="undo" aria-label="Отменить" title="Отменить" data-icon="undo"></button>
+  <button id="redo" aria-label="Повторить" title="Повторить" data-icon="redo"></button>
+ </div>
+ <div class="modes">
+  <button id="plan" data-icon="plan">План</button>
+  <button id="view" data-icon="cube">3D</button>
+ </div>
+ <button id="walk" data-icon="play">Прогулка</button>
+ <input id="file" type="file" accept=".json,application/json" hidden/>
+</header>
+<main>
+ <aside id="left">
+  <div class="heading">Библиотека<button data-close data-icon="close" aria-label="Закрыть"></button></div>
+  <div class="filter"><input type="search" id="search" placeholder="Поиск по каталогу" aria-label="Поиск по каталогу"/>
+  <select id="category" aria-label="Раздел каталога"></select></div>
+  <div id="tiles"></div>
+ </aside>
+ <section id="workspace">
+  <div id="stage"></div>
+  <div id="project"><strong id="projectName"></strong><small id="meta"></small></div>
+  <div class="mobile"><button id="library" data-icon="library" aria-label="Библиотека"></button><button id="details" data-icon="settings" aria-label="Свойства"></button></div>
+  <div id="zoom"><button id="minus" aria-label="Уменьшить">−</button><button id="fit" title="Вписать план">100%</button><button id="plus" aria-label="Увеличить">+</button></div>
+  <div id="cross" hidden></div><div id="use"></div><div id="message" role="status" hidden></div>
+ </section>
+ <aside id="right">
+  <div class="heading">Свойства<button data-close data-icon="close" aria-label="Закрыть"></button></div>
+  <div id="properties"></div>
+  <details><summary>История</summary><div id="history"></div></details>
+ </aside>
+</main>
+<footer><span id="saved"></span><span id="hint"></span><span id="stats"></span></footer>
+<script type="module" src="/examples/studio.mjs"></script>
+</body></html>
