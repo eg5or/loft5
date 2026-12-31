@@ -65,7 +65,7 @@ export function zoneCache(world: World, shared: Record<string, T.IUniform>) {
   function register(mesh: T.Mesh, room: Room, name: string, object?: string) {
     if (!(mesh.material instanceof T.MeshStandardMaterial) || !Object.hasOwn(finishes, name)) return
     const shade = mesh.material.emissive.getHex() !== 0
-    const kind = shade ? 'fabric' : (name as Finish)
+    const kind:Finish = shade ? 'fabric' : (mesh.material.userData.finish?.pattern ?? name as Finish)
     surfaces.push({ mesh, room, kind, object })
   }
 

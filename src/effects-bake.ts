@@ -123,6 +123,15 @@ export function bakeZone(room: Room, items: Furniture[], panes: Aperture[], dens
 
 export const finishes = {
   // Tile pitch in metres, mean roughness, metalness, slope strength.
+  stone: [.72,.53,0,.074],
+  marble: [1.45,.24,0,.031],
+  brick: [.52,.83,0,.20],
+  glass: [.32,.08,.08,.006],
+  glaze: [.23,.33,.01,.036],
+  leather: [.085,.46,0,.17],
+  boucle: [.24,.90,0,.34],
+  paper: [.09,.87,0,.095],
+  leaf: [.14,.53,0,.10],
   floor: [3.6, 0.39, 0, 0.095],
   tile: [0.6, 0.27, 0, 0.085],
   concrete: [1.2, 0.76, 0, 0.19],
@@ -184,6 +193,37 @@ export function finishMap(kind: Finish, n: number) {
         const pit = Math.max(0, 0.045 - random()) * 14
         height -= pit
         albedo += 0.16 * dust + 0.07 * age - 0.48 * pit
+      } else if(kind==='stone'||kind==='marble'){
+        const vein=2*u+3*v+2*Math.sin(u+v)+.53*Math.cos(3*u-4*v)+.19*age
+        const stripe=Math.pow(Math.max(0,Math.cos(vein)),28)
+        const pocket=kind==='stone'?Math.max(0,.06-random())*8:0
+        height=height*.19-.05*stripe-pocket
+        albedo+=.035*age-.13*stripe-.44*pocket+.035*dust
+        rough+=pocket+.08*stripe
+      } else if(kind==='brick'){
+        const row=Math.floor(8*y), bed=2*x+.5*(row%2)
+        const joint=Math.min(Math.abs(8*y-Math.round(8*y)),Math.abs(bed-Math.round(bed))*4)
+        const mortar=1-T.MathUtils.smoothstep(joint,.045,.115)
+        albedo+=.13*grain[row*3+Math.floor(bed)]-.15*age+.19*mortar+.17*dust
+        height+=.2*age-mortar*.85
+      } else if(kind==='glass'||kind==='glaze'){
+        const fleck=kind==='glaze'?Math.max(0,.014-random())*16:0
+        height=height*.1+.025*age-fleck
+        albedo+=.04*dust-fleck
+        rough+=.04*age+fleck
+      } else if(kind==='boucle'||kind==='leather'){
+        const loops=Math.sin(26*u+age*7+Math.sin(7*v))*Math.cos(24*v+Math.sin(8*u))
+        const relief=kind==='boucle'?loops*.49+random()*.35:-Math.pow(Math.abs(loops),2)*.34
+        height+=relief
+        albedo+=.26*relief+.13*dust
+        rough+=.11*relief
+      } else if(kind==='leaf'){
+        const rib=Math.pow(.5+.5*Math.cos(21*v+5*Math.sin(u)),9)
+        height=.09*dust+rib*.3
+        albedo+=.135*rib+.14*age
+      } else if(kind==='paper'){
+        height*=.28
+        albedo+=.11*dust+.035*grain[j]
       } else if (kind === 'fabric') {
         const thread = Math.sin(38 * u) * Math.sin(38 * v)
         albedo += thread * 0.1 + dust * 0.2

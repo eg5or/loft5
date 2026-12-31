@@ -1,3 +1,4 @@
+import {devices} from './devices.js'
 import * as T from 'three'
 import { carryClearance } from './clearance.js'
 import { compile } from './world.js'
@@ -26,7 +27,7 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
       unavailable()
     }
   const renderer = new T.WebGLRenderer({ antialias: true })
-  const { scene, sync, props } = buildScene(world)
+  const { scene, sync, props, animate } = buildScene(world)
   renderer.toneMapping = T.ACESFilmicToneMapping
   const camera = new T.PerspectiveCamera(64, 1, 0.022, 180)
   scene.add(camera)
@@ -60,6 +61,7 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
   const constrain = carryClearance(world, camera.position)
   const avatar = createBody(scene, camera)
   const effects = createEffects(renderer, scene, camera, world)
+  const systems=devices(scene,world,props,report,options.plugins)
   const { spawn } = plan
   let yaw = spawn.yaw,
     pitch = spawn.pitch ?? -6
@@ -195,7 +197,8 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
     if (!Number.isFinite(x) || !Number.isFinite(y)) return
     if (inspect) {
       handYaw = (handYaw + x) % 360
-      handPitch = T.MathUtils.clamp(handPitch + y, -85, 85)
+      const range=player.held?.kind==='mug'||player.held?.kind==='bottle'?170:85
+      handPitch = T.MathUtils.clamp(handPitch + y, -range, range)
     } else {
       yaw = player.seat ? T.MathUtils.clamp(yaw + x, seatYaw - 88, seatYaw + 88) : (yaw + x) % 360
       pitch = T.MathUtils.clamp(pitch + y, -85, 85)
@@ -333,6 +336,7 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
   }
   function action(name: string) {
     if (disposed) return false
+    if(name==='activate')return !busy && systems.action()
     if (name === 'use') return use()
     if (name === 'reset') return saves?.reset() ?? false
     if (name === 'jump') return player.seat ? use() : world.jump()
@@ -386,7 +390,7 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
         if (e.metaKey || e.altKey || (e.ctrlKey && e.key !== 'Control')) return
         const command = (
           {
-            KeyE: 'use',
+            KeyE: 'use', KeyF:'activate',
             KeyR: 'inspect',
             KeyG: 'place',
             KeyQ: 'drop',
@@ -525,8 +529,11 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
     physics?.step(elapsed)
     sync()
     pose(dt)
+    animate(dt,camera)
+    systems.step(dt,camera,config.muted)
     effects.update(dt, config)
     effects.render()
+    systems.afterRender(canvas)
     if (options.onTarget && now >= scan) {
       scan = now + (active ? 66 : 170)
       aim(true)
@@ -557,6 +564,7 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
     observer.disconnect()
     if (locked()) document.exitPointerLock()
     physics?.dispose()
+    systems.dispose()
     avatar.dispose()
     effects.dispose()
     release(scene)

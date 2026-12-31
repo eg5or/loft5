@@ -8,7 +8,8 @@ import { checked, importPlan, inspect, optimize, project } from './project.mjs'
 const [command, ...args] = process.argv.slice(2)
 const [file, arg, more] = args
 const commands = {
-  create: 'OUT.json',
+  create: 'OUT.json [TEMPLATE]',
+  catalog: '[GROUP]',
   init: 'OUT.json',
   import: 'SOURCE OUT.json',
   validate: 'FILE',
@@ -31,6 +32,11 @@ async function save(file, content, extension, extra = {}) {
 
 async function run() {
   if (command === '--help' || command === '-h') return out({ commands })
+  if(command==='catalog'){
+    const {catalog,materials}=await import('../dist/index.js')
+    const rows=file==='materials'?materials:catalog.filter(i=>!file||i.asset.startsWith(file+'.'))
+    return out(rows)
+  }
   const usage = Object.hasOwn(commands, command) && commands[command].split(' ')
   if (
     !file ||
@@ -40,7 +46,9 @@ async function run() {
   )
     throw Error('Usage: loft5 --help')
   if (command === 'init' || command === 'create') {
-    const plan = JSON.parse(await read(new URL('../examples/studio.json', import.meta.url)))
+    const template=arg??'studio'
+    if(!['residence','studio','apartment','courtyard','reading'].includes(template))throw Error('Unknown template')
+    const plan = JSON.parse(await read(new URL('../examples/'+template+'.json', import.meta.url)))
     plan.id = 'space-' + randomUUID()
     return save(file, JSON.stringify(plan, null, 2) + '\n', '.json')
   }

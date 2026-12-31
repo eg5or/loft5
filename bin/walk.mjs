@@ -239,7 +239,7 @@ export async function walk(plan, baseline) {
       return true
     }
     report.accessible.push(id)
-    if (!item.between && !item.kind && !['lamp', 'sofa', 'cabinet'].includes(item.type)) return true
+    if (!item.between && !item.kind && !world.devices.stations.has(id) && !['lamp', 'sofa', 'cabinet'].includes(item.type)) return true
     const target = pick(world, scene, option.ray)
     if (target?.id !== id) {
       issue(id, 'pick-failed', { at: at(position) })

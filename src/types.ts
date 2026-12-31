@@ -21,6 +21,11 @@ export interface Door {
   open?: boolean
 }
 export interface Furniture {
+  asset?: string
+  material?: string
+  wear?: number
+  pillows?: number
+  blanket?: boolean
   id: string
   type: 'table' | 'sofa' | 'lamp' | 'box' | 'shelf' | 'stairs' | 'cabinet'
   /** Floor centre, world coordinates. */
@@ -43,6 +48,8 @@ export interface WindowPlan {
   height: number
 }
 export interface Prop {
+  components?: Record<string, unknown>
+  material?: string
   id: string
   kind: 'bottle' | 'book' | 'mug' | 'camera' | 'crate' | 'box'
   size: [number, number, number]
@@ -55,6 +62,9 @@ export interface Prop {
   bounce?: number
 }
 export interface Plan {
+  style?: string
+  clutter?: number
+  seed?: number
   id?: string
   windows?: WindowPlan[]
   props?: Prop[]
@@ -90,6 +100,7 @@ export interface Settings {
   contacts?: boolean
 }
 export interface MountOptions extends Settings {
+  plugins?: import('./devices.js').DevicePlugin[]
   storageKey?: string | false
   onMessage?: (message: string) => void
   controls?: boolean

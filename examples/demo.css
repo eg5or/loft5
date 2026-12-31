@@ -362,3 +362,9 @@ kbd {
     flex-direction: column;
   }
 }
+
+@media (max-width: 755px){
+ header{grid-template-columns:1fr auto;row-gap:10px}
+ nav{grid-row:2;grid-column:1/-1;justify-self:center}
+ nav button{font-size:12px;padding:0 clamp(8px,2.4vw,16px);min-height:34px}
+}

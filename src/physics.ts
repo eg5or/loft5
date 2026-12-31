@@ -86,6 +86,8 @@ export async function createPhysics(state: World) {
     })
   }
   for (const d of state.doors) tracked(d.bounds, d.height / 2, d.height)
+  for (const s of state.devices.stations.values())
+    if (s.kind === 'fridge') tracked(s.bounds, s.o.size[1] * 0.5, s.o.size[1])
   for (const d of state.drawers) tracked(d.bounds, d.o.size[1] * 0.75, d.o.size[1] * 0.36)
   const entries = new Map<Loose, { body: R.RigidBody; quiet: number }>()
   function add(p: Loose) {
@@ -152,7 +154,7 @@ export async function createPhysics(state: World) {
         simulation.removeRigidBody(r.body)
         entries.delete(q)
       }
-    for (const q of state.props) if (q !== p && !entries.has(q)) add(q)
+    for (const q of state.props) if (!q.broken && q !== p && !entries.has(q)) add(q)
     const start = state.position
     const room = plan.rooms.find((r) => inside([start.x, start.z], r)) ?? plan.rooms[0]
     const [w, h, d] = p.size
@@ -210,8 +212,30 @@ export async function createPhysics(state: World) {
         entries.delete(p)
       }
     lag += Math.min(0.1, seconds)
+    // Sample the change in velocity across each fixed solver substep. This catches
+    // wall impacts, including contacts between two display frames at 20 fps.
+    const fragile = [...entries].filter(([p]) => Number.isFinite(state.devices.things.get(p.id)?.breakSpeed))
     while (lag >= dt) {
+      const prior = fragile.map(([p, r]) => (!p.broken && !r.body.isSleeping() ? r.body.linvel() : null))
       simulation.step()
+      for (let i = 0; i < fragile.length; i++) {
+        const a = prior[i]
+        if (!a) continue
+        const [p, r] = fragile[i],
+          v = r.body.linvel(),
+          thing = state.devices.things.get(p.id)!
+        if (Math.hypot(a.x - v.x, a.y - v.y, a.z - v.z) < thing.breakSpeed) continue
+        const point = r.body.translation()
+        p.x = point.x
+        p.y = point.y
+        p.z = point.z
+        p.rotation = [0, 0, 0, 1]
+        p.broken = thing.broken = true
+        thing.lit = thing.powered = p.moving = false
+        simulation.removeRigidBody(r.body)
+        entries.delete(p)
+        state.dirty()
+      }
       lag -= dt
     }
     active = false

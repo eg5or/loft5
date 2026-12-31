@@ -17,8 +17,8 @@ import { inside } from '../dist/layout.js'
 const fields = {
   rooms: ['at', 'size', 'wall', 'floor', 'floorType'],
   doors: ['at', 'between', 'width', 'open'],
-  objects: ['at', 'size', 'type', 'yaw', 'color', 'on', 'climbable'],
-  props: ['at', 'size', 'kind', 'y', 'mass', 'color', 'friction', 'bounce'],
+  objects: ['at', 'size', 'type', 'yaw', 'color', 'on', 'climbable','asset','material','wear','pillows','blanket'],
+  props: ['at', 'size', 'kind', 'y', 'mass', 'color', 'friction', 'bounce','components','material'],
   windows: ['room', 'side', 'offset', 'width', 'sill', 'height'],
 }
 const entries = (plan) => Object.keys(fields).flatMap((key) => plan[key] ?? [])

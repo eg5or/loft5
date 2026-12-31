@@ -1,5 +1,25 @@
 import type { Furniture, Prop, Plan, XZ } from './types.js'
 import { footprint, inside, overlap, type Bounds } from './layout.js'
+export const stationKinds = [
+  'fridge',
+  'tv',
+  'monitor',
+  'tablet',
+  'computer',
+  'phone',
+  'speaker',
+  'printer',
+  'coffee',
+  'panel',
+  'lift',
+  'fan',
+] as const
+export type StationKind = (typeof stationKinds)[number]
+export function stationKind(o: Furniture) {
+  if (o.type !== 'box') return
+  return stationKinds.find((kind) => o.asset === 'appliance.' + kind)
+}
+
 export type Loose = Prop & {
   x: number
   y: number
@@ -7,6 +27,7 @@ export type Loose = Prop & {
   mass: number
   rotation: [number, number, number, number]
   moving: boolean
+  broken?: boolean
 }
 export function loose(p: Prop): Loose {
   const defaults = { bottle: 0.57, book: 0.36, mug: 0.32, camera: 0.72, crate: 7.8, box: 1 }
@@ -85,7 +106,7 @@ export function placement(plan: Plan, props: Loose[], held: Loose, x: number, z:
   if (plan.objects.some((o) => o.id !== support && overlap(footprint(o), b) && o.size[1] > y)) return null
   if (
     props.some((q) => {
-      if (q === held) return false
+      if (q.broken || q === held) return false
       const shape = propBox(q)
       return overlap(shape, b) && q.y + shape.height / 2 > y + 0.001 && q.y - shape.height / 2 < y + h - 0.001
     })
@@ -94,7 +115,15 @@ export function placement(plan: Plan, props: Loose[], held: Loose, x: number, z:
   return { x, y: y + h / 2, z }
 }
 export function components(o: Furniture | Prop) {
-  if ('kind' in o) return ['Grabbable', 'Inspectable', 'Throwable']
+  if ('kind' in o)
+    return [
+      'Grabbable',
+      'Inspectable',
+      'Throwable',
+      ...Object.keys(o.components ?? {}).filter((key) => o.components?.[key]),
+    ]
+  const kind = stationKind(o)
+  if (kind) return kind === 'fridge' ? ['Openable', 'Storage', 'Powered'] : ['Powered', 'Switchable']
   if (o.type === 'stairs' || o.climbable) return ['Climbable']
   return {
     sofa: ['Sittable'],

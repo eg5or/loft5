@@ -1,3 +1,4 @@
+import {decorate} from './collection.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { inside } from './layout.js'
@@ -178,7 +179,7 @@ export function buildScene(world: World) {
     group.userData.zone = plan.rooms.find((r) => inside(obj.at, r))?.id
     group.userData.furniture = obj.id
     group.userData.surface = obj.type === 'sofa' ? 'fabric' : obj.type === 'lamp' ? 'brass' : 'wood'
-    if (obj.type === 'sofa' || obj.type === 'cabinet') group.userData.loftId = obj.id
+    if (obj.type === 'sofa' || obj.type === 'cabinet' || world.devices.stations.has(obj.id)) group.userData.loftId = obj.id
     updates.push(() => group.position.set(obj.at[0], 0, obj.at[1]))
     scene.add(group)
     const [w, h, d] = obj.size,
@@ -306,11 +307,12 @@ export function buildScene(world: World) {
     })
   }
   batchStatic(scene)
+  const animate=decorate(scene,world)
   function sync() {
     for (const update of updates) update()
   }
   sync()
-  return { scene, sync, props }
+  return { scene, sync, props, animate }
 }
 
 export function release(scene: T.Scene) {

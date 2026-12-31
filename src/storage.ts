@@ -1,3 +1,4 @@
+import { snapshotDevices, restoreDevices } from './devicesState.js'
 import type { World } from './world.js'
 import { inside } from './layout.js'
 const record = (o: unknown): o is Record<string, unknown> => !!o && typeof o === 'object' && !Array.isArray(o)
@@ -6,6 +7,7 @@ const valid = (o: unknown, n: number): o is number[] =>
 export function snapshot(w: World) {
   return {
     version: 2,
+    devices: snapshotDevices(w),
     doors: Object.fromEntries(w.doors.map((d) => [d.id, d.open])),
     lamps: Object.fromEntries(w.lamps),
     drawers: Object.fromEntries(w.drawers.map((d) => [d.id, d.open])),
@@ -51,6 +53,7 @@ export function restore(w: World, input: unknown) {
       if (valid(row.rotation, 4) && Math.abs(Math.hypot(...row.rotation) - 1) < 0.01)
         p.rotation = [...row.rotation] as typeof p.rotation
     }
+  restoreDevices(w, input.devices)
   w.update(0)
   return true
 }

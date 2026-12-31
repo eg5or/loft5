@@ -70,7 +70,7 @@ export function createEffects(
     if (node instanceof T.Mesh) {
       const room = zone && rooms.get(zone)
       if (surface === 'floor') floors.push(node)
-      if (room && surface) zones.register(node, room, surface, item)
+      if (room && surface && surface !== 'glass') zones.register(node, room, surface, item)
       if (node.userData.surface === 'glass' && room) {
         const pane = measurePane(node)
         panes.push({ pane, room })

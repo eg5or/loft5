@@ -1,3 +1,4 @@
+import {hasMaterial} from './finishes.js'
 import { blocked, doorBounds, footprint, inside, opening, overlap, wallsFor } from './layout.js'
 import type { Opening } from './layout.js'
 import type { Issue, Plan, Room } from './types.js'
@@ -35,6 +36,9 @@ export function validate(data: unknown): Issue[] {
     issue('spawn', 'Expected at: [x,z], yaw and optional pitch between -85 and 85 degrees')
   if (data.id !== undefined && (typeof data.id !== 'string' || !data.id.trim() || data.id.length > 120))
     issue('id', 'Use a project name of 1–120 characters')
+  if(data.clutter!==undefined&&!number(data.clutter,0,1))issue('clutter','Use a fraction from 0 to 1')
+  if(data.seed!==undefined&&!Number.isSafeInteger(data.seed))issue('seed','Expected integer seed')
+  if(data.style!==undefined&&typeof data.style!=='string')issue('style','Expected a style name')
   const ids = new Set<string>()
   for (const kind of ['rooms', 'doors', 'objects'] as const) {
     const list = data[kind]
@@ -75,6 +79,11 @@ export function validate(data: unknown): Issue[] {
         if (o.yaw !== undefined && ![0, 90, 180, 270].some((y) => y === o.yaw))
           issue(path + '.yaw', 'Use quarter turns in degrees')
         if (!color(o.color)) issue(path + '.color', 'Use a #rrggbb colour')
+        if(o.asset!==undefined&&(typeof o.asset!=='string'|| !/^[a-z][a-z0-9._-]{0,80}$/i.test(o.asset)))issue(path+'.asset','Expected an asset key')
+        if(o.wear!==undefined&&!number(o.wear,0,1))issue(path+'.wear','Expected 0 to 1')
+        if(o.material!==undefined&&!hasMaterial(o.material))issue(path+'.material','Unknown material')
+        if(o.pillows!==undefined&&(!number(o.pillows,0,12)||!Number.isInteger(o.pillows)))issue(path+'.pillows','Expected 0–12')
+        if(o.blanket!==undefined&&typeof o.blanket!=='boolean')issue(path+'.blanket','Expected boolean')
         if (o.climbable !== undefined && typeof o.climbable !== 'boolean')
           issue(path + '.climbable', 'Expected boolean')
         if (o.on !== undefined && typeof o.on !== 'boolean') issue(path + '.on', 'Expected a boolean')
@@ -173,6 +182,8 @@ export function validate(data: unknown): Issue[] {
           )
         if (clash >= 0) issue(key, 'Overlaps windows[' + clash + ']')
       } else {
+        if(v.components!==undefined&&!record(v.components))issue(key+'.components','Expected a component record')
+        if(v.material!==undefined&&!hasMaterial(v.material))issue(key+'.material','Unknown material')
         if (!['mug', 'bottle', 'book', 'camera', 'crate', 'box'].some((k) => k === v.kind))
           issue(key + '.kind', 'Unknown shape')
         if (!tuple(v.at, 2) || !tuple(v.size, 3, 0.018, 1.2) || !number(v.y ?? 0, 0, p.height)) {

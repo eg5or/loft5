@@ -23,7 +23,7 @@ const common = `
   varying vec3 loftPoint, loftOffset;
   uniform sampler2D loftField, loftDetail, loftMirror;
   uniform vec3 loftSun, loftSky, loftTint, loftReturn;
-  uniform vec4 loftRoom, loftFinish, loftWindow, loftInward;
+  uniform vec4 loftRoom, loftFinish, loftWindow, loftInward, loftWear;
   uniform mat4 loftProjection;
   uniform float loftBeam;
   uniform bool loftIndirect, loftContacts, loftPBR, loftVolume, loftReflection;
@@ -93,7 +93,15 @@ const relief = `
     vec2 uv = vec2(dot(local,horizontal),dot(local,vertical)) / loftFinish.x;
     vec4 detail = texture2D(loftDetail,uv);
     diffuseColor.rgb *= detail.r * 1.2;
-    roughnessFactor = detail.g;
+    roughnessFactor = clamp(detail.g + loftWear.y, .04, 1.);
+    if (loftWear.x > .0) {
+      // A tiny local scratch field and a partial cup ring. Fixed to the object in metres.
+      vec2 grain = vec2(dot(local,horizontal),dot(local,vertical));
+      float scratches = smoothstep(.91,1.,sin(grain.y*420. + grain.x*72.)) * smoothstep(.69,.86,detail.g+.23*detail.b);
+      float stain = loftWear.z * smoothstep(.75,.95,abs(loftN.y)) * (1.-smoothstep(.001,.004,abs(length(grain-vec2(.17,.08))-.037))) * smoothstep(.25,.68,detail.a);
+      diffuseColor.rgb *= 1. - loftWear.x * (.27*stain + .13*scratches);
+      roughnessFactor = min(1., roughnessFactor + loftWear.x*(.12*scratches+.22*stain));
+    }
     metalnessFactor = max(metalnessFactor,loftFinish.z);
     vec2 slope = (detail.ba * 2. - 1.) * loftFinish.y;
     normal = normalize(normal + mat3(viewMatrix) * (slope.x * horizontal + slope.y * vertical));
@@ -136,10 +144,12 @@ export function prepareSurface(
   uniforms: Record<string, T.IUniform>,
 ) {
   const [pitch, , metal, slope] = finishes[kind]
-  const finish = new T.Vector4(pitch, slope, metal, floor ? 1 : 0)
+  const spec = material.userData.finish
+  const finish = new T.Vector4(spec?.period??pitch, slope, spec?.metalness??metal, floor ? 1 : 0)
+  const wear=new T.Vector4(spec?.wear??0,spec?spec.roughness-finishes[kind][1]:0,kind==='wood'?1:0,0)
   material.customProgramCacheKey = () => 'loft5/surface'
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, { loftFinish: { value: finish } })
+    Object.assign(shader.uniforms, uniforms, { loftFinish: { value: finish }, loftWear:{value:wear} })
     shader.vertexShader =
       'varying vec3 loftPoint, loftOffset;\n' +
       shader.vertexShader.replace(

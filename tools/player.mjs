@@ -29,6 +29,7 @@ status(null)
 try {
   const app = mount(document.querySelector('main'), JSON.parse(document.querySelector('#plan').textContent), {
     onTarget: status,
+    onMessage: text=>{label.textContent=text},
   })
   const bar = document.createElement('aside')
   bar.style.cssText =
@@ -37,6 +38,7 @@ try {
   for (const [cmd, en, title] of [
     ['crouch', 'Crouch', 'Присесть'],
     ['jump', 'Jump', 'Прыжок'],
+    ['activate','F · Use','F · Действие'],
     ['inspect', 'R · Inspect', 'R · Осмотр'],
     ['drop', 'Q · Drop', 'Q · Уронить'],
     ['throw', 'P · Throw', 'P · Бросить'],
@@ -46,7 +48,7 @@ try {
     b.style.cssText =
       'position:static;display:block;width:auto;height:32px;font-size:12px;padding:4px 8px;touch-action:manipulation'
     const caption = ru ? title : en
-    b.textContent = touch ? caption.replace(/^[RQP] · /, '') : caption
+    b.textContent = touch ? caption.replace(/^[FRQP] · /, '') : caption
     b.onclick = () => {
       if (cmd === 'reset') {
         if (!confirm(ru ? 'Вернуть предметы на места?' : 'Reset saved positions?')) return

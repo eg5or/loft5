@@ -1,20 +1,29 @@
 import { mount } from '../src/index.js'
 import type { Plan, Runtime, Target } from '../src/types.js'
 import apartment from './apartment.json'
+import residence from './residence.json'
 import studio from './studio.json'
 import { dress } from './dress.js'
 
 const get = (id: string) => document.getElementById(id)!
-const plans = { apartment: apartment as Plan, studio: studio as Plan }
+const plans = { residence: residence as Plan, apartment: apartment as Plan, studio: studio as Plan }
 type Scene = keyof typeof plans
 const stage = get('stage')
 const touch = matchMedia('(pointer:coarse)')
 const map = get('map') as HTMLCanvasElement
 const ctx = map.getContext('2d')!
 const roomNames: Record<string, [string, string]> = {
+  living: ['Living & kitchen', 'Кухня-гостиная'],
+  loggia: ['Loggia', 'Лоджия'],
+  bedroom: ['Bedroom','Спальня'],
+  dressing: ['Wardrobe','Гардеробная'],
+  office: ['Home office','Кабинет'],
+  hall: ['Entrance','Прихожая'],
+  bath: ['Bathroom','Ванная'],
   lounge: ['Living room', 'Гостиная'],
   study: ['Study', 'Кабинет'],
   dining: ['Dining room', 'Столовая'],
+  salon:['Lounge','Зал'],nook:['Bedroom','Спальня'],
   studio: ['Studio', 'Студия'],
   library: ['Library', 'Библиотека'],
 }
@@ -32,7 +41,7 @@ const verbs = {
 }
 let lang = navigator.language.startsWith('ru') ? 1 : 0
 let app: Runtime | undefined
-let scene: Scene = 'apartment'
+let scene: Scene = 'residence'
 let target: Target | null = null
 let lastRoom = ''
 let frame = 0
@@ -200,7 +209,7 @@ function show(next: Scene) {
     })
     app.renderer.domElement.setAttribute('aria-describedby', 'keys')
     app.renderer.shadowMap.enabled = true
-    dress(app.scene, plans[scene])
+    if(scene!=='residence') dress(app.scene, plans[scene])
     settings()
     shortcuts()
     paint()
@@ -213,6 +222,7 @@ function show(next: Scene) {
   }
 }
 
+get('residence').onclick=()=>show('residence')
 get('apartment').onclick = () => show('apartment')
 get('studio').onclick = () => show('studio')
 get('reset').onclick = () => show(scene)
@@ -268,9 +278,13 @@ function shortcuts() {
         ['crouch', text('Crouch', 'Присесть')],
         ['jump', text('Jump', 'Прыжок')],
       ]
+  if(held&&app?.world.devices.things.has(held.id)){
+    const command={mug:text('Drink','Выпить'),bottle:text('Cap','Крышка'),book:text('Turn page','Листать'),camera:text('Photo','Снять'),box:text('Flame','Огонь'),crate:''}[held.kind]
+    if(command)actions.unshift(['activate','F · '+command])
+  }
   root.classList.toggle('carrying', !!held)
   for (const [cmd, label] of actions) {
-    button(root, touch.matches ? label.replace(/^[RQP] · /, '') : label, () => app?.action(cmd)).className =
+    button(root, touch.matches ? label.replace(/^[FRQP] · /, '') : label, () => app?.action(cmd)).className =
       'plate'
   }
 }
