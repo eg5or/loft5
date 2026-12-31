@@ -1,16 +1,31 @@
 # LOFT5
 
-[English](README.md) · Закрытая версия 1.0.1 Stable · Node.js 22.12+ · WebGL 2
+[English](README.md)　·　**[Войти в квартиру](https://eg5or.github.io/loft5/LOFT5.html)**　·　[Открыть Studio](https://eg5or.github.io/loft5/Studio.html)　·　[Скачать ZIP](https://github.com/eg5or/loft5/releases/download/v1.0.2/LOFT5-offline-1.0.2.zip)
 
-[Установка, обновление и откат](docs/release-1.md) · [Инженерный вид](docs/utilities.md) · [Сравнение агентов](docs/trial.md) · [Лицензии](THIRD_PARTY.md)
+Из плана в JSON получается 3D-пространство, по которому можно пройти от первого лица. Один и тот же план задаёт стены, проёмы, коллизии и предметы. Готовую прогулку можно отправить одним HTML-файлом.
 
-Из плана в JSON получается интерьер, по которому можно пройти от первого лица. Один и тот же план задаёт геометрию, проёмы, коллизии и точки взаимодействия. Для нового проекта обычно достаточно изменить размеры комнат и список предметов. Весь движок читать не нужно.
+[![Гостиная Residence 01 на закате](https://raw.githubusercontent.com/eg5or/loft5/v1.0.2/site/media/cover.jpg)](https://eg5or.github.io/loft5/)
+
+**Попробуй за минуту.** Подойди к журнальному столу на WASD. Наведи точку на фотоаппарат, нажми **E**, затем **F**. Включи телевизор, чтобы увидеть снимок. На телефоне двигайся левым стиком и поворачивайся свайпом.
+
+| Что попробовать | Что открыть |
+| --- | --- |
+| Пройтись по квартире или мастерской | [Residence и Atelier](https://eg5or.github.io/loft5/LOFT5.html) |
+| Нарисовать план и скачать автономную прогулку | [Studio](https://eg5or.github.io/loft5/Studio.html) |
+| Подняться на антресоль и вернуться на лифте | [Второй свет](https://eg5or.github.io/loft5/Architecture.html) |
+| Испытать сценарии света на виртуальных устройствах | [Twin](https://eg5or.github.io/loft5/Twin.html) |
+
+Для прогулки нужен WebGL 2. Чтобы работать без сети, распакуй ZIP и открой **LOFT5.html**. Для разработки нужны Node.js 22.12+ и [исходники](https://github.com/eg5or/loft5) либо [архив пакета](https://github.com/eg5or/loft5/releases/download/v1.0.2/loft5-1.0.2.tgz). В комплекте CLI, MCP-сервер и [17 руководств для агентов](skills/loft5/SKILL.md).
+
+[Установка и обновление](docs/release-1.md) · [Инженерный вид](docs/utilities.md) · [Сравнение агентов](docs/trial.md) · [Условия](LICENSE) · [Сторонние компоненты](THIRD_PARTY.md)
 
 ## Первый запуск
 
 ```sh
+git clone https://github.com/eg5or/loft5.git
+cd loft5
 npm ci
-npm run check
+npm run build:demo
 ```
 
 - Откройте `demo-dist/LOFT5.html` для прогулки по [Residence 01](examples/residence.json). Возьмите фотоаппарат с журнального столика, сделайте снимок клавишей **F** и включите телевизор, чтобы увидеть кадр. В [Atelier 01](docs/atelier.md) запустите 3D-принтер и поставьте его на паузу в середине печати.

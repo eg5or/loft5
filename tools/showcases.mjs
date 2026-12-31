@@ -3,6 +3,8 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises'
 const read = (path) => readFile(path, 'utf8')
 const license =
   (await read('node_modules/three/LICENSE')) +
+  '\nLOFT5\n' +
+  (await read('LICENSE')) +
   '\nRapier 3D · Dimforge\n' +
   (await read('node_modules/@dimforge/rapier3d-compat/LICENSE'))
 await mkdir('demo-dist', { recursive: true })

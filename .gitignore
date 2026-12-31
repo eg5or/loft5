@@ -1,6 +1,7 @@
 node_modules/
 dist/
 demo-dist/
+site-dist/
 coverage/
 .env*
 .DS_Store

@@ -13,6 +13,8 @@ const script = await build({
 })
 const license =
   (await readFile('node_modules/three/LICENSE', 'utf8')) +
+  '\nLOFT5\n' +
+  (await readFile('LICENSE', 'utf8')) +
   '\nRapier 3D · Dimforge\n' +
   (await readFile('node_modules/@dimforge/rapier3d-compat/LICENSE', 'utf8'))
 const shell = await readFile('tools/player.html', 'utf8')

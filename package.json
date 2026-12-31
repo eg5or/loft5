@@ -1,6 +1,6 @@
 {
   "name": "loft5",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "First-person 3D spaces from compact floor plans, built for agents and browsers.",
   "type": "module",
   "private": true,
@@ -37,7 +37,8 @@
     "loft5": "node bin/loft5.mjs",
     "check:twin": "npm run build:demo && node tools/twin-check.mjs",
     "check:package": "node tools/check-package.mjs",
-    "check:bindings": "npm run build:demo && node tools/bindings-check.mjs"
+    "check:bindings": "npm run build:demo && node tools/bindings-check.mjs",
+    "build:site": "npm run build:demo && node tools/site.mjs"
   },
   "engines": {
     "node": ">=22.12"
@@ -57,5 +58,23 @@
     "typescript": "5.9.3",
     "vite": "^7.3.0"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "homepage": "https://eg5or.github.io/loft5/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eg5or/loft5.git"
+  },
+  "bugs": {
+    "url": "https://github.com/eg5or/loft5/issues"
+  },
+  "keywords": [
+    "threejs",
+    "webgl",
+    "floor-plan",
+    "architecture",
+    "first-person",
+    "rapier",
+    "mcp",
+    "digital-twin"
+  ]
 }

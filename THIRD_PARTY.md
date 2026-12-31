@@ -1,6 +1,6 @@
-# LOFT5 1.0.0 third-party notices
+# LOFT5 1.0.2 third-party notices
 
-LOFT5 is private. The package uses `UNLICENSED` for its own code, examples and procedural assets. Third-party components retain their own licenses. This inventory covers the npm archive built from the release checkout.
+See [LICENSE](LICENSE) for terms covering the original LOFT5 code, examples and procedural assets. Third-party components retain their own licenses. This inventory covers the npm archive built from the release checkout.
 
 ## What ships in the archive
 

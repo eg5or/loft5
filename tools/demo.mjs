@@ -9,7 +9,11 @@ const [template, license, bundle] = await Promise.all([
   read('index.html'),
   readFile(new URL('../LICENSE', import.meta.resolve('three')), 'utf8').then(
     async (text) =>
-      text + '\nRapier 3D · Dimforge\n' + (await read('node_modules/@dimforge/rapier3d-compat/LICENSE')),
+      text +
+      '\nLOFT5\n' +
+      (await read('LICENSE')) +
+      '\nRapier 3D · Dimforge\n' +
+      (await read('node_modules/@dimforge/rapier3d-compat/LICENSE')),
   ),
   build({
     absWorkingDir: fileURLToPath(root),

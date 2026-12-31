@@ -1,5 +1,11 @@
 # LOFT5
 
+## 1.0.2 · First public release
+
+- Explore [the browser demo](https://eg5or.github.io/loft5/) or download all four standalone HTML files in one ZIP. Studio can save a plan and export a walkthrough.
+- [Package and checksums](https://github.com/eg5or/loft5/releases/tag/v1.0.2) for the Node.js CLI, TypeScript runtime, MCP server and agent guides.
+- Includes the 1.0.1 door fixes. The plan format, save format and rendering defaults are unchanged.
+
 ## 1.0.1 · Private
 
 - Recess plaster and skirting behind the wooden door lining. Keep the finished opening, collisions and saved positions unchanged.

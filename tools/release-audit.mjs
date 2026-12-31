@@ -8,7 +8,7 @@ const root = new URL('../', import.meta.url)
 const local = (file) => readFileSync(new URL(file, root))
 const words = (s) => s.split(/\s+/)
 const expected = new Set([
-  'package.json', 'README.md', 'README.ru.md', 'CHANGELOG.md', 'THIRD_PARTY.md',
+  'LICENSE', 'package.json', 'README.md', 'README.ru.md', 'CHANGELOG.md', 'THIRD_PARTY.md',
   'dist/diagnostics.js', 'dist/player.html', 'bin/capture-vision.swift',
   'examples/capture/rooms.svg', 'examples/capture/brief-80.json', 'examples/capture/calibration.json',
   'skills/loft5/SKILL.md',
@@ -111,6 +111,7 @@ function audit(archive) {
     )
   check(lock[''].version === pkg.version && isDeepStrictEqual(pkg.dependencies, lock[''].dependencies) &&
     pkg.dependencies['@types/three'] === pkg.dependencies.three, 'Dependency or lockfile mismatch')
+  check(lock[''].license === pkg.license && text('dist/player.html').includes(text('LICENSE').trim()), 'Missing project license')
   const notices = text('THIRD_PARTY.md')
   for (const [name, version] of Object.entries(pkg.dependencies)) {
     const entry = lock['node_modules/' + name]
