@@ -1,5 +1,10 @@
 import { MathUtils as M } from 'three'
 
+// One contact interval shared by head bob, foot placement and audio.
+export function stepLength(speed: number) {
+  return 0.646 + 0.072 * M.smoothstep(speed, 1.72, 3.38)
+}
+
 // Adapted from the workshop's movement solver. Use distance actually covered
 // (after collision) so walking into a wall never makes the camera bounce.
 export function headMotion() {
@@ -12,7 +17,7 @@ export function headMotion() {
     const speed = dt > 0 ? distance / dt : 0
     const run = M.smoothstep(speed, 1.72, 3.38)
     const stride = M.smoothstep(speed, 0.03, 1.45)
-    phase += (distance * Math.PI * 2) / (0.646 + run * 0.072)
+    phase += (distance * Math.PI * 2) / stepLength(speed)
     load = M.damp(load, stride, 16, dt)
     lean = M.damp(lean, M.clamp(lateral / 2.5, -1, 1) * stride, 9.5, dt)
     const contact = Math.cos(phase)

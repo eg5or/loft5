@@ -260,3 +260,105 @@ kbd {
     display: none;
   }
 }
+#settings,
+#message {
+  pointer-events: auto;
+  position: absolute;
+  z-index: 3;
+  top: calc(max(env(safe-area-inset-top), var(--gap)) + 56px);
+  right: max(env(safe-area-inset-right), var(--gap));
+  padding: 18px;
+  max-height: calc(100dvh - 106px);
+  overflow: auto;
+  background: #1b1815eb;
+  backdrop-filter: blur(16px);
+  border: 1px solid #fff3;
+  box-shadow: 0 12px 40px #0003;
+  border-radius: 21px;
+  width: min(294px, calc(100vw - 28px));
+}
+#settings:not([hidden]) {
+  display: grid;
+  gap: 14px;
+}
+#settings strong {
+  font-size: 17px;
+}
+#settings label {
+  display: grid;
+  gap: 6px;
+  color: var(--accent);
+}
+#settings input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+#settings small {
+  white-space: pre-wrap;
+  line-height: 1.75;
+  color: #fff9edbe;
+}
+#settings button {
+  font-size: 13px;
+  border-radius: 12px;
+  padding: 4px 8px;
+  background: #ffffff13;
+}
+#settings div {
+  display: flex;
+  gap: 4px;
+}
+#settings div button {
+  flex: 1;
+}
+#settings button[aria-pressed='true'] {
+  color: #25201c;
+  background: var(--accent);
+}
+#message {
+  top: 29%;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+}
+#shortcuts {
+  display: none;
+  position: absolute;
+  bottom: 19%;
+  gap: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+#shortcuts.carrying {
+  display: flex;
+}
+#shortcuts button {
+  font-size: 12px;
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+@media (any-pointer: coarse) {
+  #shortcuts,
+  #shortcuts.carrying {
+    display: flex;
+    flex-direction: column;
+    right: var(--gap);
+    left: auto;
+    bottom: 31%;
+    transform: none;
+  }
+  #shortcuts button {
+    min-height: 40px;
+  }
+}
+@media (max-height: 460px) {
+  #shortcuts,
+  #shortcuts.carrying {
+    bottom: 22%;
+    right: 12px;
+    left: auto;
+    transform: none;
+    flex-direction: column;
+  }
+}

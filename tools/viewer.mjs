@@ -11,7 +11,10 @@ const script = await build({
   legalComments: 'inline',
   target: 'es2022',
 })
-const license = await readFile('node_modules/three/LICENSE', 'utf8')
+const license =
+  (await readFile('node_modules/three/LICENSE', 'utf8')) +
+  '\nRapier 3D · Dimforge\n' +
+  (await readFile('node_modules/@dimforge/rapier3d-compat/LICENSE', 'utf8'))
 const shell = await readFile('tools/player.html', 'utf8')
 const html = shell.replace(
   '<!--PLAYER-->',

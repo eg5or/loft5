@@ -18,6 +18,21 @@
           <button id="studio"></button>
         </nav>
         <div class="actions">
+          <button id="options" class="plate" aria-label="Settings" aria-expanded="false">
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+            >
+              <path d="M3 7h3m5 0h10M3 17h10m5 0h3" />
+              <circle cx="8.5" cy="7" r="2.5" />
+              <circle cx="15.5" cy="17" r="2.5" />
+            </svg>
+          </button>
           <button class="plate" id="language"></button>
           <button class="plate" id="reset">
             <svg
@@ -36,6 +51,9 @@
           </button>
         </div>
       </header>
+      <section id="settings" hidden></section>
+      <div id="shortcuts"></div>
+      <output id="message" hidden></output>
       <div id="reticle"></div>
       <button id="action" class="plate" hidden></button>
       <footer>

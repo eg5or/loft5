@@ -33,6 +33,8 @@ export function validate(data: unknown): Issue[] {
     (data.spawn.pitch !== undefined && !number(data.spawn.pitch, -85, 85))
   )
     issue('spawn', 'Expected at: [x,z], yaw and optional pitch between -85 and 85 degrees')
+  if (data.id !== undefined && (typeof data.id !== 'string' || !data.id.trim() || data.id.length > 120))
+    issue('id', 'Use a project name of 1–120 characters')
   const ids = new Set<string>()
   for (const kind of ['rooms', 'doors', 'objects'] as const) {
     const list = data[kind]
@@ -52,6 +54,8 @@ export function validate(data: unknown): Issue[] {
       if (!tuple(o.at, 2)) issue(path + '.at', 'Expected [x,z] in metres')
       if (kind === 'rooms') {
         if (!tuple(o.size, 2, 0.6, 1000)) issue(path + '.size', 'Expected width and depth of 0.6–1000 m')
+        if (o.floorType !== undefined && !['wood', 'tile', 'concrete'].includes(String(o.floorType)))
+          issue(path + '.floorType', 'Unknown floor type')
         if (!color(o.wall) || !color(o.floor)) issue(path, 'Use #rrggbb colours')
       } else if (kind === 'doors') {
         if (!number(o.width, 0.6, 10)) issue(path + '.width', 'Expected width of 0.6–10 m')
@@ -65,12 +69,14 @@ export function validate(data: unknown): Issue[] {
           issue(path + '.between', 'Reference two different room ids')
         if (o.open !== undefined && typeof o.open !== 'boolean') issue(path + '.open', 'Expected a boolean')
       } else {
-        if (!['table', 'sofa', 'lamp', 'box', 'shelf'].some((t) => t === o.type))
+        if (!['table', 'sofa', 'lamp', 'box', 'shelf', 'cabinet', 'stairs'].some((t) => t === o.type))
           issue(path + '.type', 'Unknown furniture type')
         if (!tuple(o.size, 3, 0.05, 100)) issue(path + '.size', 'Expected [width,height,depth] in metres')
         if (o.yaw !== undefined && ![0, 90, 180, 270].some((y) => y === o.yaw))
           issue(path + '.yaw', 'Use quarter turns in degrees')
         if (!color(o.color)) issue(path + '.color', 'Use a #rrggbb colour')
+        if (o.climbable !== undefined && typeof o.climbable !== 'boolean')
+          issue(path + '.climbable', 'Expected boolean')
         if (o.on !== undefined && typeof o.on !== 'boolean') issue(path + '.on', 'Expected a boolean')
       }
     }
@@ -91,8 +97,9 @@ export function validate(data: unknown): Issue[] {
     if (!a || !b) return issue(path + '.between', 'Unknown room id')
     const cut = opening(d, a, b, p.height, (field, message) => issue(path + field, message))
     if (!cut) return
-    if (doors.some((other) => overlap(doorBounds(cut), doorBounds(other))))
-      issue(path, 'Overlapping door openings')
+    const other = doors.find((d) => overlap(doorBounds(cut), doorBounds(d)))
+    if (other)
+      issue(path, 'Overlapping opening with doors[' + p.doors.findIndex((d) => d.id === other.id) + ']')
     else doors.push(cut)
   })
   if (issues.length) return issues
@@ -107,6 +114,113 @@ export function validate(data: unknown): Issue[] {
     const j = boxes.findIndex((b, j) => j < i && overlap(box, b))
     if (j >= 0) issue('objects[' + i + ']', 'Overlaps objects[' + j + ']')
   })
+  if (issues.length) return issues
+  for (const collection of ['windows', 'props'] as const) {
+    const rows = data[collection]
+    if (rows === undefined) continue
+    if (!Array.isArray(rows) || rows.length > 512) {
+      issue(collection, 'Expected up to 512 entries')
+      continue
+    }
+    rows.forEach((v, i) => {
+      const key = collection + '[' + i + ']'
+      if (!record(v)) {
+        issue(key, 'Expected an object')
+        return
+      }
+      if (typeof v.id !== 'string' || !v.id.trim() || ids.has(v.id))
+        issue(key + '.id', 'Expected a unique id')
+      else ids.add(v.id)
+      if (collection === 'windows') {
+        const r = rooms.get(v.room as string)
+        if (!r || !['north', 'south', 'east', 'west'].some((s) => s === v.side)) {
+          issue(key, 'Window requires room and side')
+          return
+        }
+        const axis = v.side === 'north' || v.side === 'south' ? 0 : 1,
+          cross = 1 - axis
+        if (
+          !number(v.offset, 0) ||
+          !number(v.width, 0.2) ||
+          !number(v.height, 0.2) ||
+          !number(v.sill, 0) ||
+          v.height + v.sill > p.height - 0.04 ||
+          v.offset - v.width / 2 < 0.04 ||
+          v.offset + v.width / 2 > r.size[axis] - 0.04
+        ) {
+          issue(key, 'Window must fit its wall')
+          return
+        }
+        const edge = r.at[cross] + (v.side === 'south' || v.side === 'east' ? r.size[cross] : 0)
+        const center = r.at[axis] + v.offset
+        if (
+          p.rooms.some(
+            (q) =>
+              q !== r &&
+              edge >= q.at[cross] - 1e-6 &&
+              edge <= q.at[cross] + q.size[cross] + 1e-6 &&
+              Math.abs(q.at[axis] + q.size[axis] / 2 - center) < (q.size[axis] + (v.width as number)) / 2,
+          )
+        )
+          issue(key, 'Window must face outside')
+        const clash = p
+          .windows!.slice(0, i)
+          .findIndex(
+            (w) =>
+              w?.room === r.id &&
+              w?.side === v.side &&
+              Math.abs(w.offset - (v.offset as number)) < (w.width + (v.width as number)) / 2 + 0.05,
+          )
+        if (clash >= 0) issue(key, 'Overlaps windows[' + clash + ']')
+      } else {
+        if (!['mug', 'bottle', 'book', 'camera', 'crate', 'box'].some((k) => k === v.kind))
+          issue(key + '.kind', 'Unknown shape')
+        if (!tuple(v.at, 2) || !tuple(v.size, 3, 0.018, 1.2) || !number(v.y ?? 0, 0, p.height)) {
+          issue(key, 'Expected at, size and optional base height y')
+          return
+        }
+        if (
+          !color(v.color) ||
+          !number(v.mass ?? 1, 0.005, 60) ||
+          !number(v.bounce ?? 0, 0, 1) ||
+          !number(v.friction ?? 0.6, 0, 2)
+        )
+          issue(key, 'Invalid colour or physical coefficients')
+      }
+    })
+  }
+  if (issues.some((i) => i.path.startsWith('props'))) return issues
+  for (const [i, o] of p.objects.entries()) {
+    if (o.type === 'stairs' && (o.size[1] + 1.8 > p.height || o.size[2] / Math.ceil(o.size[1] / 0.18) < 0.16))
+      issue('objects[' + i + ']', 'Not enough stair run or headroom')
+  }
+  for (const [i, o] of (p.props ?? []).entries()) {
+    const b = { x: o.at[0], z: o.at[1], width: o.size[0], depth: o.size[2] },
+      y = o.y ?? 0
+    const support = boxes.findIndex(
+      (a, k) =>
+        Math.abs(y - p.objects[k].size[1]) < 0.001 &&
+        ['table', 'cabinet', 'box'].includes(p.objects[k].type) &&
+        Math.abs(b.x - a.x) + b.width / 2 <= a.width / 2 + 0.001 &&
+        Math.abs(b.z - a.z) + b.depth / 2 <= a.depth / 2 + 0.001,
+    )
+    if (
+      y + o.size[1] > p.height ||
+      !p.rooms.some((r) => inside(o.at, r, b.width / 2 + 0.04, b.depth / 2 + 0.04)) ||
+      (y > 0.001 && support === -1) ||
+      boxes.some((a, k) => k !== support && overlap(a, b) && y < p.objects[k].size[1] - 0.001)
+    )
+      issue('props[' + i + '].at', 'Needs an unobstructed floor or a matching surface and y')
+    const clash = p
+      .props!.slice(0, i)
+      .findIndex(
+        (a) =>
+          overlap(b, { x: a.at[0], z: a.at[1], width: a.size[0], depth: a.size[2] }) &&
+          (a.y ?? 0) < y + o.size[1] &&
+          y < (a.y ?? 0) + a.size[1],
+      )
+    if (clash >= 0) issue('props[' + i + ']', 'Overlaps props[' + clash + ']')
+  }
   const [x, z] = p.spawn.at
   if (
     !p.rooms.some((r) => inside(p.spawn.at, r)) ||

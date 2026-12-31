@@ -81,57 +81,9 @@ export function dress(scene: T.Scene, plan: Plan) {
       0,
     )
   }
-  function city() {
-    return paint(1024, 512, (c) => {
-      const sky = c.createLinearGradient(0, 0, 0, 332)
-      sky.addColorStop(0, dusk ? '#152341' : '#9ec5df')
-      sky.addColorStop(0.59, dusk ? '#a56a86' : '#fff8e4')
-      sky.addColorStop(1, dusk ? '#ff965b' : '#ffd89f')
-      c.fillStyle = sky
-      c.fillRect(0, 0, 1024, 512)
-      for (let k = 0; k < 4; k++) {
-        for (let x = -5; x < 1024;) {
-          const w = (13 + random() * 42) * (1 + k * 0.35)
-          const y = 243 + k * 42 - random() ** 3 * 105
-          c.fillStyle = (
-            dusk ? ['#796280', '#4b465f', '#303043', '#202436'] : ['#dac7ac', '#c3aca0', '#a38370', '#6f6260']
-          )[k]
-          c.fillRect(x, y, w, 512 - y)
-          c.fillRect(x + w * 0.17, y - 5, w * 0.23, 5)
-          if (random() > 0.6) c.fillRect(x + 12, y - 27, 1, 29)
-          c.fillStyle = '#ffddb7'
-          c.globalAlpha = 0.11
-          c.fillRect(x, y, w * 0.2, 512 - y)
-          c.globalAlpha = 1
-          const cell = 5 + 3 * k
-          for (let j = y + 8; j < 508; j += cell * 1.35)
-            for (let i = x + 4; i < x + w - cell; i += cell) {
-              c.globalAlpha = 0.15 + random() * 0.68
-              c.fillStyle = random() > 0.66 ? '#ffe9a4' : dusk ? '#171a36' : '#564d4d'
-              c.fillRect(i, j, cell * 0.56, cell * 0.72)
-            }
-          c.globalAlpha = 1
-          x += w
-        }
-      }
-      const sun = c.createRadialGradient(690, 229, 4, 690, 229, 295)
-      sun.addColorStop(0, '#fff9dc')
-      sun.addColorStop(0.16, dusk ? '#ff985945' : '#fff4c989')
-      sun.addColorStop(1, '#ffb46200')
-      c.fillStyle = sun
-      c.fillRect(0, 0, 1024, 512)
-      film(c, 8)
-    })
-  }
-  const sky = city()
   function windowAt(x: number, z: number, w: number, angle = 0) {
     const h = plan.height - 0.66,
       g = group(x, h / 2 + 0.38, z, angle)
-    flat(g, w, h, sky, true)
-    const panes = Math.round(w / 0.89)
-    for (let i = 0; i <= panes; i++) box(g, ink, -w / 2 + (i * w) / panes, 0, 0.03, 0.046, h, 0.063)
-    for (const sy of [-0.5, 0.17, 0.5]) box(g, ink, 0, sy * h, 0.035, w + 0.05, 0.047, 0.07)
-    box(g, timber, 0, -h / 2 - 0.031, 0.055, w + 0.13, 0.066, 0.19)
     // One corrugated curtain mesh for each selvage.
     for (const sign of [-1, 1]) {
       const drape = new T.PlaneGeometry(0.51, plan.height - 0.23, 60, 8)
@@ -147,96 +99,48 @@ export function dress(scene: T.Scene, plan: Plan) {
     box(g, ink, 0, h / 2 + 0.09, 0.115, w + 0.61, 0.026, 0.026)
   }
 
-  // Baked procedural floor detail. Each plank, light patch and contact
-  // shadow is in the same texture, independent of the number of objects.
-  for (const r of plan.rooms) {
-    const [x, z] = r.at,
-      [w, d] = r.size
-    const floor = paint(768, 768, (c) => {
-      c.scale(768 / w, 768 / d)
-      c.fillStyle = timber
-      c.fillRect(0, 0, w, d)
-      for (let row = 0; row < d / 0.2; row++)
-        for (let u = (-1.9 * (row % 3)) / 3; u < w; u += 1.9) {
-          c.fillStyle = r.floor!
-          c.fillRect(u, row * 0.2, 1.895, 0.195)
-          c.fillStyle = 'rgba(34,12,1,' + random() * 0.23 + ')'
-          c.fillRect(u, row * 0.2, 1.895, 0.195)
-          for (let n = 0; n < 21; n++) {
-            c.fillStyle = random() > 0.56 ? '#ffcf981b' : '#21140520'
-            c.fillRect(u + random() * 0.7, row * 0.2 + random() * 0.19, 0.22 + random(), 0.005)
-          }
-        }
-      if (r.id === 'lounge' || r.id === 'studio') {
+  // The runtime owns the physical floor. A separate, cut rug cannot cover the full reflection.
+  const warp = paint(768, 512, (c) => {
+    c.fillStyle = dusk ? '#713629' : '#c6af8a'
+    c.fillRect(0, 0, 768, 512)
+    const thread = dusk ? '#e4b477' : '#5e4937'
+    for (const [margin, size] of [
+      [6, 3],
+      [12, 1],
+      [18, 6],
+      [37, 2],
+      [43, 2],
+    ]) {
+      c.strokeStyle = thread
+      c.lineWidth = size
+      c.strokeRect(margin, margin, 768 - 2 * margin, 512 - 2 * margin)
+    }
+    c.fillStyle = thread
+    for (let i = 32; i < 740; i += 8) {
+      for (const j of [25, 481]) c.fillRect(i, j, 3, 6)
+      if (i < 482) for (const j of [25, 737]) c.fillRect(j, i, 6, 3)
+    }
+    for (let x = 0; x < 11; x++)
+      for (let y = 0; y < 7; y++) {
         c.save()
-        c.translate(dusk ? 3.2 : 2.33, dusk ? 2.45 : 1.9)
-        c.fillStyle = dusk ? '#6c3228' : '#d7c6a9'
-        c.fillRect(-1.72, -1.23, 3.44, 2.46)
-        for (let i = 0; i < 9; i++) {
-          const n = i * 0.031
-          c.strokeStyle = dusk ? '#dca971' : '#5f4835'
-          c.lineWidth = i === 3 ? 0.038 : 0.009
-          c.strokeRect(-1.68 + n, -1.19 + n, 3.36 - n * 2, 2.38 - n * 2)
-        }
-        for (let i = -1.32; i < 1.38; i += 0.22)
-          for (let j = -0.81; j < 0.86; j += 0.18) {
-            c.save()
-            c.translate(i, j)
-            c.rotate(Math.PI / 4)
-            c.fillStyle = dusk ? '#daa374ad' : '#6d4e35a6'
-            c.fillRect(-0.023, -0.023, 0.046, 0.046)
-            c.restore()
-          }
+        c.translate(84 + x * 60, 76 + y * 60)
+        c.rotate(Math.PI / 4)
+        c.fillStyle = (x + y) % 2 ? thread : dusk ? '#34272a' : '#95533e'
+        c.fillRect(-6, -6, 12, 12)
+        c.strokeStyle = thread
+        c.lineWidth = 1.5
+        if ((x + y) % 2 === 0) c.strokeRect(-15, -15, 30, 30)
         c.restore()
       }
-      if (r.id === 'lounge') {
-        c.save()
-        c.transform(1, 0.38, 0, 1, 0, 0.46)
-        c.shadowBlur = 15
-        c.shadowColor = '#ffd189'
-        c.fillStyle = '#ffda906f'
-        for (let i = 0; i < 5; i++) {
-          c.fillRect(0, i * 0.87, 2.28, 0.78)
-          c.fillRect(2.4, i * 0.87, 1.27, 0.78)
-        }
-        c.restore()
-      }
-      for (const o of plan.objects) {
-        const [u, v] = o.at,
-          [ow, , od] = o.size
-        const turn = o.yaw === 90 || o.yaw === 270
-        c.save()
-        c.translate(u - x, v - z)
-        c.scale((turn ? od : ow) * 0.83 + 0.18, (turn ? ow : od) * 0.83 + 0.18)
-        const shade = c.createRadialGradient(0, 0, 0.04, 0, 0, 0.96)
-        shade.addColorStop(0, '#1b0c06b0')
-        shade.addColorStop(1, '#21160b00')
-        c.fillStyle = shade
-        c.fillRect(-1, -1, 2, 2)
-        c.restore()
-        const feet = o.type === 'table' ? [-1, 1] : [0]
-        for (const sx of feet)
-          for (const sz of feet) {
-            const cx = u - x + sx * ow * 0.43,
-              cz = v - z + sz * od * 0.4
-            const a = Math.max(ow, od) * (sx === 0 ? 0.34 : 0.105)
-            const ambient = c.createRadialGradient(cx, cz, 0, cx, cz, a)
-            ambient.addColorStop(0, '#1b1005e6')
-            ambient.addColorStop(1, '#29170c00')
-            c.fillStyle = ambient
-            c.fillRect(cx - a, cz - a, 2 * a, 2 * a)
-          }
-      }
-      c.lineWidth = 0.11
-      c.strokeStyle = '#241408b5'
-      c.shadowColor = '#160701'
-      c.shadowBlur = 54
-      c.strokeRect(0, 0, w, d)
-      film(c, 26)
-    })
-    flat(group(x + w / 2, 0.003, z + d / 2), w, d, floor).rotation.x = -Math.PI / 2
-  }
-
+    c.fillStyle = '#ffedd528'
+    for (let n = 0; n < 768; n += 3) c.fillRect(n, 0, 1, 512)
+    c.fillStyle = '#25180624'
+    for (let n = 0; n < 512; n += 2) c.fillRect(0, n, 768, 1)
+    film(c, 42)
+  })
+  const mat = flat(group(dusk ? 3.77 : -0.71, 0.001, dusk ? 3.14 : 2.06), 2.85, 1.9, warp)
+  mat.rotation.x = -Math.PI * 0.5
+  mat.userData.pickThrough = true
   function art(x: number, y: number, z: number, w: number, h: number, kind: number, angle = 0) {
     const g = group(x, y, z, angle)
     box(g, ink, 0, 0, -0.013, w + 0.045, h + 0.045, 0.035)
@@ -297,6 +201,7 @@ export function dress(scene: T.Scene, plan: Plan) {
     art(-1.88, 1.68, 5.51, 1.05, 1.45, 1, Math.PI)
   }
   const lamp = new T.PointLight(dusk ? '#95b8ff' : '#fff3d4', dusk ? 10 : 17, 6)
+  lamp.userData.loftDay = true
   lamp.position.set(...((dusk ? [3.16, 2.15, 0.84] : [-2.15, 2.21, 2.74]) as [number, number, number]))
   root.add(lamp)
   if (dusk)
@@ -371,6 +276,11 @@ export function dress(scene: T.Scene, plan: Plan) {
       [w, h, d] = item.size
     const g = group(x, h, z, (-(item.yaw || 0) * Math.PI) / 180)
     const base = scene.getObjectByName(item.id)
+    if (base) {
+      base.add(g)
+      g.position.set(0, h, 0)
+      g.rotation.set(0, 0, 0)
+    }
     base?.traverse((m) => {
       if (m instanceof T.Mesh && m.material instanceof T.MeshStandardMaterial && item.type !== 'lamp')
         m.material.map = item.type === 'sofa' ? fabric : grain
@@ -416,10 +326,12 @@ export function dress(scene: T.Scene, plan: Plan) {
       }
     }
     if (item.type === 'table') {
-      books(g, -w * 0.31, 0.02)
-      botanical(g, w * 0.31, -0.08, 0.54)
-      object(g, new T.CylinderGeometry(0.057, 0.044, 0.103, 24), '#f4dbc3', -0.045, 0.052, 0.095)
-      object(g, new T.CylinderGeometry(0.049, 0.049, 0.004, 24), timber, -0.045, 0.104, 0.095)
+      if (item.id === 'desk') books(g, -w * 0.31, 0.02)
+      if (item.id !== 'reading-table') botanical(g, w * 0.31, -0.13, 0.54)
+      if (item.id === 'desk')
+        object(g, new T.CylinderGeometry(0.057, 0.044, 0.103, 24), '#f4dbc3', -0.045, 0.052, 0.095)
+      if (item.id === 'desk')
+        object(g, new T.CylinderGeometry(0.049, 0.049, 0.004, 24), timber, -0.045, 0.104, 0.095)
       if (item.id === 'editing' || item.id === 'desk') {
         box(g, ink, 0, 0.011, -0.14, 0.42, 0.022, 0.18)
         box(g, ink, 0, 0.16, -0.16, 0.08, 0.28, 0.05)
@@ -446,22 +358,26 @@ export function dress(scene: T.Scene, plan: Plan) {
     if (item.id === 'lowboard' || item.id === 'turntable') {
       books(g, -w * 0.23, 0.02)
       botanical(g, w * 0.21, 0, 0.87)
-      for (let i = 0; i < 3; i++) {
-        box(g, timber, (w * (i - 1)) / 3, -h / 2, d / 2 + 0.006, w / 3 - 0.016, h - 0.038, 0.02)
-        box(g, '#c6a665', (w * (i - 1)) / 3, -h * 0.23, d / 2 + 0.026, 0.12, 0.02, 0.026)
-      }
+      if (item.type !== 'cabinet')
+        for (let i = 0; i < 3; i++) {
+          box(g, timber, (w * (i - 1)) / 3, -h / 2, d / 2 + 0.006, w / 3 - 0.016, h - 0.038, 0.02)
+          box(g, '#c6a665', (w * (i - 1)) / 3, -h * 0.23, d / 2 + 0.026, 0.12, 0.02, 0.026)
+        }
     }
     if (item.id === 'fern' || item.id === 'plant') botanical(g, 0, 0, 1.77)
   }
-  // Project static shadows once. The sun only sees furniture and props,
-  // so the ceiling and the room envelope never black out the interior.
+  // Keep the avatar and movable props out of the one-shot shadow map.
+  function dynamic(node: T.Object3D | null): boolean {
+    for (; node && node !== scene; node = node.parent)
+      if (node.userData.loftId || node.userData.loftBody) return true
+    return false
+  }
   scene.traverse((m) => {
     if (m instanceof T.Mesh) {
       m.receiveShadow = true
       m.castShadow =
         m.parent !== scene &&
-        !m.parent?.userData.loftId &&
-        !m.parent?.parent?.userData.loftId &&
+        !dynamic(m) &&
         m.material.type !== 'MeshBasicMaterial' &&
         !(m.geometry instanceof T.PlaneGeometry && m.geometry.parameters.width > 1)
     }

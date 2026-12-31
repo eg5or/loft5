@@ -1,0 +1,221 @@
+import * as T from 'three'
+import { footprint } from './layout.js'
+import type { Furniture, Room } from './types.js'
+
+export interface Aperture {
+  center: T.Vector3
+  normal: T.Vector3
+  width: number
+  height: number
+}
+
+/** Positions, dimensions and normals come from the actual pane, including its parent transform. */
+export function measurePane(mesh: T.Mesh): Aperture {
+  const box = mesh.geometry.boundingBox
+  if (!box) mesh.geometry.computeBoundingBox()
+  const bounds = mesh.geometry.boundingBox!
+  const size = bounds.getSize(new T.Vector3()).multiply(mesh.getWorldScale(new T.Vector3()))
+  return {
+    center: mesh.localToWorld(bounds.getCenter(new T.Vector3())),
+    normal: new T.Vector3(0, 0, 1).transformDirection(mesh.matrixWorld),
+    width: Math.abs(size.x),
+    height: Math.abs(size.y),
+  }
+}
+
+const byte = (value: number) => Math.round(255 * T.MathUtils.clamp(value, 0, 1))
+
+/** One irradiance/visibility atlas per occupied zone. Each channel has an independent
+ * drive so moving the sun or switching a bulb never rebakes the static channels.
+ * R = contact visibility, G = diffuse sky, B = switched bounce, A = wall openness. */
+export function bakeZone(room: Room, items: Furniture[], panes: Aperture[], density: number) {
+  const [x0, z0] = room.at
+  const [width, depth] = room.size
+  const resolution = (metres: number) => T.MathUtils.clamp(Math.ceil(metres * density), 16, density * 8)
+  const w = resolution(width),
+    h = resolution(depth)
+  const dx = width / w,
+    dz = depth / h
+  const data = new Uint8Array(w * h * 4)
+  const texture = new T.DataTexture(data, w, h)
+  texture.magFilter = texture.minFilter = T.LinearFilter
+  texture.name = 'loft5/light/' + room.id
+  texture.needsUpdate = true
+
+  // The average sky contribution falls off with distance to the finite opening,
+  // rather than the centre of a point light. Only windows owned by this room contribute.
+  for (let j = 0; j < h; j++) {
+    const z = (j + 0.5) * dz
+    for (let i = 0; i < w; i++) {
+      const x = (i + 0.5) * dx
+      const edgeX = Math.min(x, width - x),
+        edgeZ = Math.min(z, depth - z)
+      const open = (1 - 0.33 * Math.exp(-edgeX * 5)) * (1 - 0.33 * Math.exp(-edgeZ * 5))
+      let sky = 0
+      for (const pane of panes) {
+        const u = x + x0 - pane.center.x,
+          v = z + z0 - pane.center.z
+        const reach = u * pane.normal.x + v * pane.normal.z
+        const lateral = Math.max(0, Math.abs(u * pane.normal.z - v * pane.normal.x) - pane.width / 2)
+        const area = pane.width * pane.height
+        sky += area / (area + 0.6 + 0.64 * reach * reach + 1.65 * lateral * lateral)
+      }
+      const k = (j * w + i) * 4
+      data[k] = byte(1 - 0.44 * Math.exp(-Math.max(0, Math.min(edgeX, edgeZ) - 0.04) * 18))
+      data[k + 1] = byte(open * (0.18 + 0.78 * sky))
+      data[k + 3] = byte(open)
+    }
+  }
+
+  // Rasterize bounded footprints locally. This scales with the occupied area and
+  // avoids a furniture loop in every fragment or even every texel in a large room.
+  function stamp(x: number, z: number, a: number, b: number, blur: number, weight: number, lamp = false) {
+    const rx = a + blur * 2.4,
+      rz = b + blur * 2.4
+    const startX = Math.max(0, Math.floor((x - rx - x0) / dx))
+    const startZ = Math.max(0, Math.floor((z - rz - z0) / dz))
+    const endX = Math.min(w, Math.ceil((x + rx - x0) / dx))
+    const endZ = Math.min(h, Math.ceil((z + rz - z0) / dz))
+    for (let j = startZ; j < endZ; j++) {
+      const v = Math.max(0, Math.abs(z0 + (j + 0.5) * dz - z) - b)
+      for (let i = startX; i < endX; i++) {
+        const u = Math.max(0, Math.abs(x0 + (i + 0.5) * dx - x) - a)
+        const k = (j * w + i) * 4
+        const value = weight * Math.exp(-(u * u + v * v) / (blur * blur))
+        if (lamp) data[k + 2] += Math.round((255 - data[k + 2]) * value)
+        else data[k] = Math.round(data[k] * (1 - value))
+      }
+    }
+  }
+  for (const item of items) {
+    const { x, z, width: w, depth: d } = footprint(item)
+    const spread = Math.min(0.35, 0.14 + 0.16 * item.size[1])
+    stamp(x, z, w * 0.36, d * 0.36, spread, item.type === 'lamp' ? 0.18 : 0.36)
+    if (item.type === 'table') {
+      const turn = item.yaw === 90 || item.yaw === 270
+      const leg = Math.min(0.032, w * 0.07, d * 0.07)
+      for (const a of [-1, 1])
+        for (const b of [-1, 1])
+          stamp(x + a * w * (turn ? 0.4 : 0.43), z + b * d * (turn ? 0.43 : 0.4), leg, leg, 0.072, 0.83)
+    } else {
+      const base = item.type === 'lamp' ? 0.32 : item.type === 'sofa' ? 0.45 : 0.5
+      stamp(x, z, w * base, d * base, 0.085, 0.77)
+    }
+  }
+  const sources = items.filter((item) => item.type === 'lamp')
+  const last = new Map<string, boolean>()
+  function relight(switches: ReadonlyMap<string, boolean>) {
+    if (!sources.some(({ id }) => last.get(id) !== !!switches.get(id))) return
+    for (let k = 2; k < data.length; k += 4) data[k] = 0
+    for (const {
+      id,
+      at: [x, z],
+      size,
+    } of sources) {
+      const lit = !!switches.get(id)
+      last.set(id, lit)
+      if (lit) stamp(x, z, 0, 0, Math.min(3.2, 1.3 + 0.6 * size[1]), 0.86, true)
+    }
+    texture.needsUpdate = true
+  }
+  return { texture, relight }
+}
+
+export const finishes = {
+  // Tile pitch in metres, mean roughness, metalness, slope strength.
+  floor: [3.6, 0.39, 0, 0.095],
+  tile: [0.6, 0.27, 0, 0.085],
+  concrete: [1.2, 0.76, 0, 0.19],
+  wood: [0.92, 0.48, 0, 0.13],
+  plaster: [0.55, 0.89, 0, 0.12],
+  brass: [0.26, 0.32, 0.83, 0.08],
+  fabric: [0.18, 0.87, 0, 0.27],
+} as const
+export type Finish = keyof typeof finishes
+
+/** A tile encodes linear albedo variation, roughness and a two-channel slope.
+ * A periodic height field keeps the relief continuous even at the wrap seam. */
+export function finishMap(kind: Finish, n: number) {
+  const data = new Uint8Array(n * n * 4)
+  const heights = new Float32Array(n * n)
+  let seed = 7293
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  const grain = Array.from({ length: n }, random)
+  const tau = Math.PI * 2
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const k = j * n + i
+      const x = i / n,
+        y = j / n,
+        u = tau * x,
+        v = tau * y
+      const dust = random() - 0.5
+      const age = Math.sin(3 * u + 2 * v) * Math.cos(5 * v - Math.sin(2 * u))
+      let albedo = 0.93,
+        rough = finishes[kind][1] as number,
+        height = dust * 0.33
+      if (kind === 'wood' || kind === 'floor') {
+        const warp = 1.75 * Math.sin(u + 3 * v) + 0.55 * Math.cos(2 * u - 5 * v)
+        const vein = Math.sin(47 * v + warp) * 0.6 + 0.4 * Math.cos(15 * v + warp + age)
+        const fibre = grain[Math.floor(j + warp + n) % n] - 0.5
+        height += fibre * 0.24 + vein * 0.17
+        albedo += 0.09 * vein + 0.13 * fibre + 0.09 * dust
+        rough += fibre * 0.1 - vein * 0.06
+        if (kind === 'floor') {
+          // 1.8 × 0.2 m staggered planks with recessed joints.
+          const row = Math.floor(y * 18),
+            board = 2 * x + (row % 3) / 3
+          const joint = Math.min(
+            Math.abs(18 * y - Math.round(18 * y)) * 0.2,
+            Math.abs(board - Math.round(board)) * 1.8,
+          )
+          const recess = Math.max(0, 1 - (joint * n) / 3.6)
+          const tint = grain[2 * row + (Math.floor(board) % 2)] - 0.5
+          albedo += tint * 0.26 - 0.28 * recess
+          height -= recess * 0.85
+          rough += recess * 0.19
+        }
+      } else if (kind === 'tile') {
+        const grout = Math.max(0, 1 - Math.min(x, y, 1 - x, 1 - y) / 0.008)
+        albedo -= 0.3 * grout + 0.04 * age
+        height = height * 0.16 - 0.86 * grout
+        rough += 0.4 * grout
+      } else if (kind === 'concrete') {
+        const pit = Math.max(0, 0.045 - random()) * 14
+        height -= pit
+        albedo += 0.16 * dust + 0.07 * age - 0.48 * pit
+      } else if (kind === 'fabric') {
+        const thread = Math.sin(38 * u) * Math.sin(38 * v)
+        albedo += thread * 0.1 + dust * 0.2
+        height += thread * 0.45
+      } else if (kind === 'brass') {
+        const scratch = grain[j] - 0.5
+        height += 0.18 * scratch
+        const tarnish = Math.max(0, age - 0.17)
+        albedo += 0.18 * scratch - 0.31 * tarnish
+        rough += 0.23 * tarnish + 0.24 * scratch
+      } else albedo += 0.1 * dust
+      data[k * 4] = byte((albedo + (kind === 'plaster' ? 0.006 : 0.026) * age) / 1.2)
+      data[k * 4 + 1] = byte(rough + 0.056 * age + 0.06 * dust)
+      heights[k] = height
+    }
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const k = j * n + i
+      data[k * 4 + 2] = byte(
+        0.5 + (heights[j * n + ((i + n - 1) % n)] - heights[j * n + ((i + 1) % n)]) * 0.5,
+      )
+      data[k * 4 + 3] = byte(
+        0.5 + (heights[((j + n - 1) % n) * n + i] - heights[((j + 1) % n) * n + i]) * 0.5,
+      )
+    }
+  const texture = new T.DataTexture(data, n, n)
+  texture.name = 'loft5/finish/' + kind
+  texture.wrapS = texture.wrapT = T.RepeatWrapping
+  texture.magFilter = T.LinearFilter
+  texture.minFilter = T.LinearMipmapLinearFilter
+  texture.generateMipmaps = true
+  texture.anisotropy = 2
+  texture.needsUpdate = true
+  return texture
+}

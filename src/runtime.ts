@@ -1,18 +1,37 @@
 import * as T from 'three'
+import { carryClearance } from './clearance.js'
 import { compile } from './world.js'
 import { buildScene, pick, release } from './scene.js'
-import { frameClock, headMotion, renderScale } from './motion.js'
-import type { MountOptions, Runtime, Target } from './types.js'
+import { inside } from './layout.js'
+import { placement } from './furniture.js'
+import { frameClock, renderScale } from './motion.js'
+import { createBody } from './body.js'
+import { createEffects, type EffectSettings } from './effects.js'
+import { qualityController } from './performance.js'
+import { persistence } from './storage.js'
+import { createPhysics } from './physics.js'
+import type { MountOptions, Runtime, Target, Settings } from './types.js'
 
-/** One isolated viewport. External controls can bind to move, look and use. */
 export function mount(container: HTMLElement, input: unknown, options: MountOptions = {}): Runtime {
-  const world = compile(input)
+  const world = compile(input),
+    { plan, player, position: p } = world
+  const report = (msg: string) => options.onMessage?.(msg)
+  const keyName = options.storageKey ?? plan.id
+  let saves: ReturnType<typeof persistence> | undefined
+  const unavailable = () => report('storage')
+  if (keyName)
+    try {
+      saves = persistence(world, keyName, window.localStorage, unavailable)
+    } catch {
+      unavailable()
+    }
   const renderer = new T.WebGLRenderer({ antialias: true })
-  const { scene, sync } = buildScene(world)
+  const { scene, sync, props } = buildScene(world)
   renderer.toneMapping = T.ACESFilmicToneMapping
-  const camera = new T.PerspectiveCamera(64, 1, 0.035, 180)
-  const canvas = renderer.domElement
-  const controls = options.controls !== false
+  const camera = new T.PerspectiveCamera(64, 1, 0.022, 180)
+  scene.add(camera)
+  const canvas = renderer.domElement,
+    controls = options.controls !== false
   canvas.style.display = 'block'
   canvas.style.width = canvas.style.height = '100%'
   if (controls) {
@@ -20,24 +39,151 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
     canvas.style.touchAction = 'none'
   }
   container.append(canvas)
-  const { spawn } = world.plan
+  const touch = matchMedia('(pointer:coarse)').matches
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  const autoTier = navigator.hardwareConcurrency <= 3 ? 'low' : touch ? 'medium' : 'high'
+  const adaptive = qualityController(autoTier)
+  let mode = options.quality ?? 'auto'
+  const config: EffectSettings = {
+    quality: mode === 'auto' ? autoTier : mode,
+    weather: options.weather ?? 'clear',
+    hour: options.hour ?? 15.5,
+    muted: options.muted ?? true,
+    exposure: options.exposure ?? true,
+    bloom: options.bloom ?? true,
+    volume: options.volume ?? true,
+    reflections: options.reflections ?? true,
+    pbr: options.pbr ?? true,
+    contacts: options.contacts ?? true,
+    indirect: options.indirect ?? true,
+  }
+  const constrain = carryClearance(world, camera.position)
+  const avatar = createBody(scene, camera)
+  const effects = createEffects(renderer, scene, camera, world)
+  const { spawn } = plan
   let yaw = spawn.yaw,
     pitch = spawn.pitch ?? -6
-  const rad = Math.PI / 180
-  const motion = headMotion()
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  const { position: p } = world
-  const keys = new Set<string>()
-  const clock = frameClock()
+  const rad = Math.PI / 180,
+    keys = new Set<string>(),
+    clock = frameClock()
   let disposed = false,
     forward = 0,
     right = 0,
-    activeUntil = 0
-  function pose(dt = 0, distance = 0, lateral = 0) {
-    const head = motion(dt, distance, lateral, reduced.matches)
-    camera.position.set(p.x, 1.59 + head.height, p.z)
-    camera.rotation.set(pitch * rad + head.pitch, -yaw * rad, head.roll, 'YXZ')
-    camera.updateMatrixWorld()
+    activeUntil = 0,
+    inspect = false,
+    handYaw = 0,
+    handPitch = 0,
+    examine = 0
+  let seat = 0,
+    seatYaw = 0,
+    seatFrom = 0,
+    transition = 1,
+    fromX = p.x,
+    fromZ = p.z,
+    reachUntil = 0,
+    crouchLock = false
+  const reach = new T.Vector3(),
+    pointer = new T.Vector2(),
+    ray = new T.Raycaster(undefined, undefined, 0, 2.7)
+  const forwardDir = new T.Vector3()
+  let last: Target | null = null
+  type Physics = Awaited<ReturnType<typeof createPhysics>>
+  let physics: Physics | undefined,
+    pending: Promise<void> | undefined,
+    busy = false
+  let releasePose: { mesh: T.Group; from: T.Vector3; angle: T.Quaternion; t: number } | undefined
+  function ready() {
+    if (!pending)
+      pending = createPhysics(world)
+        .then((v) => {
+          if (disposed) v.dispose()
+          else physics = v
+        })
+        .catch(() => {
+          pending = undefined
+          report('physics')
+        })
+    return pending
+  }
+  function wake() {
+    if (config.muted) return
+    avatar.unlock()
+    effects.update(0, config)
+    effects.unlock()
+  }
+  function configure(settings: Settings) {
+    if (disposed) return
+    if (settings.quality) {
+      mode = settings.quality
+      config.quality = mode === 'auto' ? autoTier : mode
+      adaptive.reset(config.quality)
+      resize()
+    }
+    for (const k of [
+      'exposure',
+      'volume',
+      'reflections',
+      'bloom',
+      'muted',
+      'pbr',
+      'contacts',
+      'indirect',
+    ] as const)
+      if (typeof settings[k] === 'boolean') config[k] = settings[k]
+    if (settings.weather) config.weather = settings.weather
+    if (settings.hour !== undefined && Number.isFinite(settings.hour))
+      config.hour = T.MathUtils.clamp(settings.hour, 0, 24)
+    if (settings.muted === false) wake()
+    activeUntil = performance.now() + 800
+  }
+  function pose(dt = 0) {
+    transition = Math.min(1, transition + dt * 1.83)
+    const t = transition * transition * (3 - 2 * transition)
+    const u = reduced.matches ? 1 : t
+    const x = T.MathUtils.lerp(fromX, p.x, u),
+      z = T.MathUtils.lerp(fromZ, p.z, u)
+    seat = player.seat ? u : 1 - u
+    const turn = player.seat ? seatFrom + (yaw - seatFrom) * u : yaw
+    const item = player.held
+    const surface = plan.rooms.find((r) => inside([x, z], r))?.floorType
+    examine = T.MathUtils.damp(examine, inspect ? 1 : 0, 18, dt)
+    avatar.update(dt, {
+      x,
+      y: player.y,
+      z,
+      yaw: turn,
+      pitch,
+      grounded: player.grounded,
+      vy: player.vy,
+      crouch: player.crouch,
+      floor: world.floorAt,
+      surface,
+      muted: config.muted,
+      seated: seat,
+      squeeze: player.squeeze,
+      reduced: reduced.matches,
+      reach: performance.now() < reachUntil ? reach : undefined,
+      held: item
+        ? {
+            constrain,
+            object: props.get(item.id)!,
+            kind: item.kind,
+            size: item.size,
+            examine,
+            yaw: handYaw,
+            pitch: handPitch,
+          }
+        : undefined,
+    })
+    if (releasePose) {
+      const r = releasePose
+      r.t = Math.min(1, r.t + dt * 4.5)
+      const ease = (1 - r.t) ** 2
+      r.mesh.position.lerp(r.from, ease)
+      r.mesh.position.y += Math.sin(Math.PI * r.t) * 0.053
+      r.mesh.quaternion.slerp(r.angle, ease)
+      if (r.t >= 1) releasePose = undefined
+    }
   }
   pose()
   function move(f: number, r: number) {
@@ -47,37 +193,185 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
   }
   function look(x: number, y: number) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return
-    yaw = (yaw + x) % 360
-    pitch = T.MathUtils.clamp(pitch + y, -85, 85)
-    activeUntil = performance.now() + 240
+    if (inspect) {
+      handYaw = (handYaw + x) % 360
+      handPitch = T.MathUtils.clamp(handPitch + y, -85, 85)
+    } else {
+      yaw = player.seat ? T.MathUtils.clamp(yaw + x, seatYaw - 88, seatYaw + 88) : (yaw + x) % 360
+      pitch = T.MathUtils.clamp(pitch + y, -85, 85)
+    }
+    activeUntil = performance.now() + 340
   }
-  const pointer = new T.Vector2()
-  const ray = new T.Raycaster(undefined, undefined, 0, 2.7)
-  let last: Target | null = null
-  function aim(afterDraw = false) {
-    if (!afterDraw) scene.updateMatrixWorld()
+  function aimRay() {
+    scene.updateMatrixWorld()
     ray.setFromCamera(pointer, camera)
-    const target = pick(world, scene, ray)
+  }
+  function placeAt() {
+    const item = player.held
+    if (!item || inspect) return
+    for (const hit of ray.intersectObjects(scene.children, true)) {
+      let node: T.Object3D | null = hit.object,
+        id: string | undefined,
+        skip = false
+      for (; node; node = node.parent) {
+        if (!node.visible || node.userData.pickThrough || node.userData.loftBody) {
+          skip = true
+          break
+        }
+        if (node.userData.furniture) id = node.userData.furniture
+      }
+      if (skip) continue
+      const { x, y, z } = hit.point
+      if (
+        Math.hypot(p.x - x, p.z - z) > 1.85 ||
+        !hit.face ||
+        hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y < 0.85
+      )
+        return
+      const spot = placement(plan, world.props, item, x, z, id)
+      if (spot && Math.abs(y - (spot.y - item.size[1] / 2)) < 0.035) return { x, z, id }
+      return
+    }
+  }
+  function aim(afterDraw = false): Target | null {
+    if (!afterDraw) aimRay()
+    else ray.setFromCamera(pointer, camera)
+    let target: Target | null
+    if (player.held)
+      target = { id: player.held.id, action: inspect ? 'carry' : placeAt() ? 'place' : 'inspect' }
+    else if (player.seat) target = { id: player.seat, action: 'stand' }
+    else {
+      target = pick(world, scene, ray)
+      if (target?.action === 'take') {
+        const prop = world.props.find((q) => q.id === target?.id)!
+        if (Math.hypot(prop.x - p.x, prop.z - p.z) > 1.65 || prop.y - player.y > 2.05) target = null
+      }
+    }
     if (target?.id !== last?.id || target?.action !== last?.action) {
       last = target
       options.onTarget?.(target)
     }
     return target
   }
+  function inspectMode(value: boolean) {
+    inspect = value
+    if (!inspect) handYaw = handPitch = 0
+    activeUntil = performance.now() + 500
+  }
+  function releaseItem(power: number) {
+    if (!player.held || busy) return false
+    const item = player.held
+    const dir = camera.getWorldDirection(forwardDir).clone()
+    const origin = props.get(item.id)!.position.clone()
+    // Keep the release point on this side of a wall even with a large carry pose.
+    const delta = origin.clone().sub(camera.position)
+    if (delta.length() > 0.8) origin.copy(camera.position).addScaledVector(dir, 0.37)
+    busy = true
+    void ready()
+      .then(() => {
+        if (!disposed && player.held === item && physics?.launch(origin, dir, power)) {
+          inspectMode(false)
+          sync()
+          activeUntil = performance.now() + 2300
+        }
+      })
+      .finally(() => {
+        busy = false
+      })
+    return true
+  }
+  function place() {
+    const spot = placeAt(),
+      item = player.held
+    if (!spot || !item || busy) return false
+    const mesh = props.get(item.id)!
+    if (!world.place(spot.x, spot.z, spot.id)) return false
+    releasePose = { mesh, from: mesh.position.clone(), angle: mesh.quaternion.clone(), t: 0 }
+    inspectMode(false)
+    sync()
+    saves?.save()
+    return true
+  }
   function use() {
-    if (disposed) return false
-    // A turn and a click can arrive in the same frame. Use the latest yaw and pitch.
+    if (disposed || busy || transition < 1 || releasePose) return false
     pose()
     const target = aim()
-    if (!target || !world.toggle(target.id)) return false
+    if (!target) return false
+    if (player.held) {
+      if (target.action === 'place') {
+        if (!place()) return false
+      } else inspectMode(!inspect)
+    } else if (target.action === 'take') {
+      if (!world.take(target.id)) return false
+      void ready()
+    } else {
+      fromX = p.x
+      fromZ = p.z
+      if (!world.toggle(target.id)) return false
+      if (target.action === 'sit' || target.action === 'stand') {
+        transition = 0
+        seatFrom = yaw
+        if (player.seat) {
+          const o = plan.objects.find((o) => o.id === player.seat)!
+          const heading = (o.yaw ?? 0) + 180
+          seatYaw = yaw + T.MathUtils.euclideanModulo(heading - yaw + 180, 360) - 180
+          yaw = seatYaw
+        }
+      } else {
+        const hit = ray.intersectObjects(scene.children, true).find((h) => h.object.visible)
+        if (hit) {
+          reach.copy(hit.point)
+          reachUntil = performance.now() + 285
+        }
+      }
+    }
     sync()
-    activeUntil = performance.now() + 600
+    saves?.save()
+    activeUntil = performance.now() + 780
     options.onUse?.(target)
     return true
   }
+  function action(name: string) {
+    if (disposed) return false
+    if (name === 'use') return use()
+    if (name === 'reset') return saves?.reset() ?? false
+    if (name === 'jump') return player.seat ? use() : world.jump()
+    if (name === 'crouch') {
+      crouchLock = !crouchLock
+      return true
+    }
+    if (name === 'stand' && player.seat) return use()
+    if (!player.held || busy) return false
+    if (name === 'inspect') {
+      inspectMode(!inspect)
+      return true
+    }
+    if (name === 'place') {
+      pose()
+      aimRay()
+      return place()
+    }
+    if (name === 'throw' || name === 'drop') return releaseItem(name === 'throw' ? 1 : 0)
+    return false
+  }
+  function poseAt(x: number, z: number, heading: number, tilt: number) {
+    if (disposed || !world.clear(x, z) || !Number.isFinite(heading + tilt)) return false
+    player.seat = null
+    transition = 1
+    player.grounded = true
+    player.vy = 0
+    p.x = x
+    p.z = z
+    player.y = world.floorAt(x, z)
+    yaw = heading
+    pitch = T.MathUtils.clamp(tilt, -85, 85)
+    pose()
+    return true
+  }
+
   const controller = new AbortController()
   const { signal } = controller
-  let drag: { id: number; x: number; y: number; travel: number } | undefined
+  let drag: { id: number; x: number; y: number; travel: number; focused: boolean } | undefined
   function reset() {
     keys.clear()
     move(0, 0)
@@ -89,8 +383,24 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
       'keydown',
       (e) => {
         if (!locked() && document.activeElement !== canvas) return
-        if (e.metaKey || e.altKey || e.ctrlKey) return
-        if (e.code === 'KeyE' && !e.repeat) use()
+        if (e.metaKey || e.altKey || (e.ctrlKey && e.key !== 'Control')) return
+        const command = (
+          {
+            KeyE: 'use',
+            KeyR: 'inspect',
+            KeyG: 'place',
+            KeyQ: 'drop',
+            KeyP: 'throw',
+            Space: 'jump',
+          } as Record<string, string>
+        )[e.code]
+        if (command) {
+          e.preventDefault()
+          if (!e.repeat) {
+            wake()
+            action(command)
+          }
+        }
         keys.add(e.code)
       },
       { signal },
@@ -109,17 +419,23 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
       'pointerdown',
       (e) => {
         if (e.button !== 0 || drag) return
+        wake()
+        const focused = document.activeElement === canvas
         canvas.focus({ preventScroll: true })
         if (locked()) {
           use()
           return
         }
-        drag = { id: e.pointerId, x: e.clientX, y: e.clientY, travel: 0 }
+        drag = { focused, id: e.pointerId, x: e.clientX, y: e.clientY, travel: 0 }
         // Capture and pointer lock are mutually exclusive. If lock is denied,
         // drag still works while the pointer is over the viewport.
         if (e.pointerType === 'mouse' && canvas.requestPointerLock) {
-          const pending = canvas.requestPointerLock()
-          pending?.catch(() => {})
+          try {
+            const pending = canvas.requestPointerLock()
+            pending?.catch(() => {})
+          } catch {
+            /* Fallback to dragging and focused clicks in restricted frames. */
+          }
         } else canvas.setPointerCapture(e.pointerId)
       },
       { signal },
@@ -141,7 +457,7 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
       'pointerup',
       (e) => {
         if (drag?.id !== e.pointerId) return
-        const tap = drag.travel < 5 && !locked() && e.pointerType !== 'mouse'
+        const tap = drag.travel < 5 && !locked() && (drag.focused || e.pointerType !== 'mouse')
         drag = undefined
         if (tap) use()
       },
@@ -156,12 +472,13 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
     )
   }
   window.addEventListener('blur', reset, { signal })
-  const touch = matchMedia('(pointer:coarse)').matches
   function resize() {
     if (disposed) return
     const w = Math.max(container.clientWidth, 1),
       h = Math.max(container.clientHeight, 1)
-    const ratio = renderScale(w, h, window.devicePixelRatio || 1, touch, renderer.capabilities.maxTextureSize)
+    const budget = config.quality === 'low' ? 0.65 : config.quality === 'medium' ? 0.84 : 1
+    const ratio =
+      budget * renderScale(w, h, window.devicePixelRatio || 1, touch, renderer.capabilities.maxTextureSize)
     renderer.setDrawingBufferSize(w, h, ratio)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
@@ -169,57 +486,87 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
   const observer = new ResizeObserver(resize)
   observer.observe(container)
   resize()
-
   let frame = 0,
     prev = 0,
-    scan = 0
+    scan = 0,
+    fps = 0,
+    lastSave = 0
   const key = (name: string) => Number(keys.has(name))
   function tick(now: number) {
     if (disposed || document.hidden) return
     frame = requestAnimationFrame(tick)
-    const active = now < activeUntil || keys.size > 0 || forward !== 0 || right !== 0
+    const active =
+      now < activeUntil || keys.size > 0 || forward !== 0 || right !== 0 || !player.grounded || transition < 1
     if (!clock(now, active)) return
-    const dt = prev ? Math.min(0.06, Math.max(0, (now - prev) / 1000)) : 0
+    const elapsed = prev ? Math.max(0, (now - prev) / 1000) : 0
+    const dt = Math.min(0.06, elapsed)
+    if (elapsed > 0) fps = fps ? T.MathUtils.damp(fps, 1 / elapsed, 3, elapsed) : 1 / elapsed
     prev = now
+    if (mode === 'auto') {
+      const tier = adaptive.sample(elapsed, active)
+      if (tier !== config.quality) {
+        config.quality = tier
+        resize()
+      }
+    }
     const f = key('KeyW') - key('KeyS'),
       s = key('KeyD') - key('KeyA')
+    const crouching = crouchLock || keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight')
+    const rate =
+      (crouching ? 0.55 : 1) * (player.held && player.held.mass > 4 ? 0.71 : 1) * (1 - player.squeeze * 0.25)
     const speed = (key('ShiftLeft') || key('ShiftRight') ? 3.15 : 1.75) / Math.max(1, Math.hypot(f, s))
-    const z = forward + f * speed,
-      x = right + s * speed
+    const z = (forward + f * speed) * rate,
+      x = (right + s * speed) * rate
     const sin = Math.sin(yaw * rad),
-      cos = Math.cos(yaw * rad),
-      px = p.x,
-      pz = p.z
+      cos = Math.cos(yaw * rad)
     world.update(dt)
-    world.move((x * cos + z * sin) * dt, (x * sin - z * cos) * dt)
-    const dx = p.x - px,
-      dz = p.z - pz
-    pose(dt, Math.hypot(dx, dz), dt ? (dx * cos + dz * sin) / dt : 0)
+    if (transition === 1) world.move((x * cos + z * sin) * dt, (x * sin - z * cos) * dt)
+    world.integrate(dt, crouching)
+    physics?.step(elapsed)
     sync()
-    renderer.render(scene, camera)
+    pose(dt)
+    effects.update(dt, config)
+    effects.render()
     if (options.onTarget && now >= scan) {
       scan = now + (active ? 66 : 170)
       aim(true)
+    }
+    if (now - lastSave > 450) {
+      saves?.save()
+      lastSave = now
     }
   }
   function visibility() {
     reset()
     cancelAnimationFrame(frame)
     prev = 0
-    if (!document.hidden) frame = requestAnimationFrame(tick)
+    if (document.hidden) {
+      effects.pause()
+      saves?.save()
+    } else frame = requestAnimationFrame(tick)
   }
   document.addEventListener('visibilitychange', visibility, { signal })
+  window.addEventListener('pagehide', () => saves?.save(), { signal })
   visibility()
   function dispose() {
     if (disposed) return
     disposed = true
     cancelAnimationFrame(frame)
+    saves?.save()
     controller.abort()
     observer.disconnect()
     if (locked()) document.exitPointerLock()
+    physics?.dispose()
+    avatar.dispose()
+    effects.dispose()
     release(scene)
     renderer.dispose()
     canvas.remove()
   }
-  return { scene, camera, renderer, move, look, use, dispose }
+  function stats() {
+    const { calls, triangles } = renderer.info.render
+    const { textures, geometries } = renderer.info.memory
+    return { fps, quality: config.quality, calls, triangles, textures, geometries }
+  }
+  return { scene, camera, renderer, world, move, look, use, dispose, poseAt, action, configure, stats }
 }

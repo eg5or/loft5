@@ -1,70 +1,75 @@
 #!/usr/bin/env node
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
-import { compile, validate } from '../dist/index.js'
+import { join } from 'node:path'
+import { checked, importPlan, inspect, optimize, project } from './project.mjs'
 
-const [command, file, arg, ...extra] = process.argv.slice(2)
-const usage =
-  'loft5 init FILE | validate FILE | inspect FILE [ID] | build FILE OUT.html | preview FILE [PORT]'
+const [command, ...args] = process.argv.slice(2)
+const [file, arg, more] = args
+const commands = {
+  create: 'OUT.json',
+  init: 'OUT.json',
+  import: 'SOURCE OUT.json',
+  validate: 'FILE',
+  inspect: 'FILE [ID]',
+  edit: 'FILE ID PATCH_JSON',
+  optimize: 'FILE OUT.json',
+  build: 'FILE OUT.html',
+  preview: 'FILE [PORT]',
+  walk: 'FILE [BASELINE.json]',
+  diagnose: 'FILE NEW_DIR [BASELINE.json]',
+  mcp: 'FILE',
+}
 const out = (value) => console.log(JSON.stringify(value))
+const read = (path) => readFile(path, 'utf8')
+async function save(file, content, extension, extra = {}) {
+  if (!file.toLowerCase().endsWith(extension)) throw Error('Expected an output ending in ' + extension)
+  await writeFile(file, content, { flag: 'wx', mode: 0o600 })
+  return out({ ok: true, file, bytes: Buffer.byteLength(content), ...extra })
+}
+
 async function run() {
-  if (command === '--help' || command === '-h') return console.log(usage)
+  if (command === '--help' || command === '-h') return out({ commands })
+  const usage = Object.hasOwn(commands, command) && commands[command].split(' ')
   if (
     !file ||
-    extra.length ||
-    !['init', 'validate', 'inspect', 'build', 'preview'].includes(command) ||
-    (['init', 'validate'].includes(command) && arg)
+    !usage ||
+    args.length > usage.length ||
+    args.length < usage.filter((s) => !s.startsWith('[')).length
   )
-    throw Error(usage)
-  if (command === 'init') {
-    const source = await readFile(new URL('../examples/studio.json', import.meta.url))
-    await writeFile(file, source, { flag: 'wx' })
-    return out({ ok: true, file })
+    throw Error('Usage: loft5 --help')
+  if (command === 'init' || command === 'create') {
+    const plan = JSON.parse(await read(new URL('../examples/studio.json', import.meta.url)))
+    plan.id = 'space-' + randomUUID()
+    return save(file, JSON.stringify(plan, null, 2) + '\n', '.json')
   }
-  const plan = JSON.parse(await readFile(file, 'utf8'))
-  const issues = validate(plan)
-  if (issues.length) {
-    process.exitCode = 1
-    return out({ ok: false, issues })
+  if (command === 'mcp') return (await import('./mcp.mjs')).serve(project(file))
+  if (command === 'edit') {
+    const target = project(file)
+    return out(target.edit(arg, JSON.parse(more), target.read(false).revision))
   }
+  const source = await read(file)
+  if (command === 'import') return save(arg, JSON.stringify(importPlan(source), null, 2) + '\n', '.json')
+  const plan = checked(JSON.parse(source))
   if (command === 'validate') return out({ ok: true, issues: [] })
-  if (command === 'inspect') {
-    const { rooms, objects, doors } = plan
-    if (arg) {
-      const room = rooms.find((r) => r.id === arg)
-      if (!room) {
-        const item = [...objects, ...doors].find((o) => o.id === arg)
-        if (!item) throw Error('Unknown id ' + arg)
-        return out(item)
-      }
-      const [x, z] = room.at,
-        [w, d] = room.size
-      return out({
-        room,
-        doors: doors.filter((o) => o.between.includes(arg)).map((o) => o.id),
-        objects: objects
-          .filter(({ at: [u, v] }) => u >= x && u <= x + w && v >= z && v <= z + d)
-          .map((o) => o.id),
-      })
-    }
-    const world = compile(plan)
-    return out({
-      rooms: rooms.map((r) => r.id),
-      doors: doors.length,
-      objects: objects.length,
-      walls: world.walls.length,
-      colliders: world.colliders.length,
-    })
+  if (command === 'inspect') return out(inspect(plan, arg))
+  if (command === 'optimize')
+    return save(arg, JSON.stringify(optimize(plan)), '.json', { inputBytes: Buffer.byteLength(source) })
+  if (command === 'walk' || command === 'diagnose') {
+    const { walk } = await import('./walk.mjs')
+    const baseline = command === 'walk' ? arg : more
+    const route = await walk(plan, baseline ? JSON.parse(await read(baseline)) : undefined)
+    const report = command === 'walk' ? route : await diagnose(plan, route, arg)
+    if (!report.ok) process.exitCode = 1
+    return out(report)
   }
-  const shell = await readFile(new URL('../dist/player.html', import.meta.url), 'utf8')
+
+  const shell = await read(new URL('../dist/player.html', import.meta.url))
   const html = shell.replace('__PLAN_DATA__', () => JSON.stringify(plan).replaceAll('<', '\\u003c'))
-  if (command === 'build') {
-    if (!arg?.toLowerCase().endsWith('.html')) throw Error(usage)
-    await writeFile(arg, html, { flag: 'wx' })
-    return out({ ok: true, file: arg, bytes: Buffer.byteLength(html) })
-  }
+  if (command === 'build') return save(arg, html, '.html')
   const port = Number(arg || 0)
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error(usage)
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('Invalid port')
   const server = createServer((req, res) => {
     if (
       req.url !== '/' ||
@@ -79,8 +84,23 @@ async function run() {
   server.on('error', fail)
   server.listen(port, '127.0.0.1', () => out({ url: 'http://127.0.0.1:' + server.address().port + '/' }))
 }
+
+async function diagnose(plan, route, dir) {
+  const { diagnoseScene } = await import('./browser.mjs')
+  await mkdir(dir, { mode: 0o700 })
+  const stats = await diagnoseScene(plan, route, dir)
+  const report = { ok: route.ok && stats.background.ok, walk: route, ...stats }
+  await writeFile(join(dir, 'report.json'), JSON.stringify(report, null, 2) + '\n', {
+    flag: 'wx',
+    mode: 0o600,
+  })
+  return report
+}
+
 function fail(err) {
   process.exitCode = 1
-  out({ ok: false, error: err.message })
+  const error = err.issues ? { issues: err.issues } : { error: err.message }
+  if (command === 'mcp') console.error('Cannot open a valid LOFT5 project for stdio.')
+  else out({ ok: false, ...error })
 }
 run().catch(fail)

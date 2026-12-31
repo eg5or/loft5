@@ -8,6 +8,7 @@ const get = (id: string) => document.getElementById(id)!
 const plans = { apartment: apartment as Plan, studio: studio as Plan }
 type Scene = keyof typeof plans
 const stage = get('stage')
+const touch = matchMedia('(pointer:coarse)')
 const map = get('map') as HTMLCanvasElement
 const ctx = map.getContext('2d')!
 const roomNames: Record<string, [string, string]> = {
@@ -18,8 +19,14 @@ const roomNames: Record<string, [string, string]> = {
   library: ['Library', 'Библиотека'],
 }
 const verbs = {
-  open: ['Open door', 'Открыть дверь'],
-  close: ['Close door', 'Закрыть дверь'],
+  sit: ['Sit down', 'Сесть'],
+  stand: ['Stand up', 'Встать'],
+  take: ['Pick up', 'Взять'],
+  inspect: ['Examine', 'Осмотреть'],
+  carry: ['Carry', 'Нести'],
+  place: ['Place', 'Поставить'],
+  open: ['Open', 'Открыть'],
+  close: ['Close', 'Закрыть'],
   on: ['Turn light on', 'Включить свет'],
   off: ['Turn light off', 'Выключить свет'],
 }
@@ -37,6 +44,7 @@ function labelAction(t: Target | null) {
   target = t
   get('action').hidden = !t
   get('action').textContent = t ? verbs[t.action][lang] : ''
+  shortcuts()
 }
 
 function localize() {
@@ -66,6 +74,7 @@ function localize() {
       return row
     }),
   )
+  settings()
   labelAction(target)
   lastRoom = ''
 }
@@ -73,7 +82,7 @@ function localize() {
 function paint() {
   if (!app) return
   frame = requestAnimationFrame(paint)
-  const p = plans[scene]
+  const p = app.world.plan
   const { x, z } = app.camera.position
   const yaw = app.camera.rotation.y
   if (lastRoom && x === px && z === pz && angle === yaw) return
@@ -183,10 +192,17 @@ function show(next: Scene) {
   for (const id of Object.keys(plans)) get(id).setAttribute('aria-pressed', String(id === scene))
   get('error').hidden = true
   try {
-    app = mount(stage, plans[scene], { onTarget: labelAction })
+    app = mount(stage, plans[scene], {
+      onTarget: labelAction,
+      onMessage: notify,
+      ...environment(),
+      hour: hour ?? (scene === 'studio' ? 19 : 15.5),
+    })
     app.renderer.domElement.setAttribute('aria-describedby', 'keys')
     app.renderer.shadowMap.enabled = true
     dress(app.scene, plans[scene])
+    settings()
+    shortcuts()
     paint()
   } catch (e) {
     get('error').hidden = false
@@ -206,5 +222,166 @@ get('language').onclick = () => {
   localize()
 }
 document.addEventListener('pointerlockchange', localize)
+
+let hour: number | undefined
+let quality: 'auto' | 'high' | 'medium' | 'low' = 'auto',
+  weather: 'clear' | 'rain' | 'snow' = 'clear',
+  muted = true
+function environment() {
+  return { quality, weather, muted }
+}
+function text(en: string, ru: string) {
+  return lang ? ru : en
+}
+let timer = 0
+function notify(msg: string) {
+  const n = get('message')
+  n.textContent =
+    msg === 'storage'
+      ? text('Saving unavailable', 'Сохранение недоступно')
+      : msg === 'physics'
+        ? text('Physics could not start', 'Физика недоступна')
+        : msg
+  n.hidden = false
+  clearTimeout(timer)
+  timer = window.setTimeout(() => (n.hidden = true), 2900)
+}
+function button(parent: HTMLElement, label: string, fn: () => void) {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.textContent = label
+  b.onclick = fn
+  parent.append(b)
+  return b
+}
+function shortcuts() {
+  const root = get('shortcuts')
+  root.replaceChildren()
+  const held = app?.world.player.held
+  const actions = held
+    ? [
+        ['inspect', text('R · Inspect', 'R · Осмотр')],
+        ['drop', text('Q · Drop', 'Q · Уронить')],
+        ['throw', text('P · Throw', 'P · Бросить')],
+      ]
+    : [
+        ['crouch', text('Crouch', 'Присесть')],
+        ['jump', text('Jump', 'Прыжок')],
+      ]
+  root.classList.toggle('carrying', !!held)
+  for (const [cmd, label] of actions) {
+    button(root, touch.matches ? label.replace(/^[RQP] · /, '') : label, () => app?.action(cmd)).className =
+      'plate'
+  }
+}
+function settings() {
+  const root = get('settings')
+  root.replaceChildren()
+  const title = document.createElement('strong')
+  title.textContent = text('Room settings', 'Настройки комнаты')
+  root.append(title)
+  const opts = get('options')
+  opts.setAttribute('aria-label', title.textContent)
+  const t = document.createElement('label')
+  const h = hour ?? (scene === 'studio' ? 19 : 15.5)
+  const fmt = (hour: number) => String(Math.floor(hour)).padStart(2, '0') + ':' + (hour % 1 ? '30' : '00')
+  const caption = document.createElement('span')
+  caption.textContent = text('Time · ', 'Время · ') + fmt(h)
+  const range = document.createElement('input')
+  range.type = 'range'
+  range.min = '0'
+  range.max = '23.5'
+  range.step = '.5'
+  range.value = String(h)
+  range.oninput = () => {
+    hour = Number(range.value)
+    caption.textContent = text('Time · ', 'Время · ') + fmt(hour)
+    app?.configure({ hour })
+  }
+  t.append(caption, range)
+  root.append(t)
+  function choices<T extends string>(current: T, list: [T, string][], fn: (v: T) => void) {
+    const row = document.createElement('div')
+    for (const [v, label] of list)
+      button(row, label, () => {
+        fn(v)
+        for (const b of row.children) b.setAttribute('aria-pressed', String(b.textContent === label))
+      }).setAttribute('aria-pressed', String(v === current))
+    root.append(row)
+  }
+  choices<typeof weather>(
+    weather,
+    [
+      ['clear', text('Clear', 'Ясно')],
+      ['rain', text('Rain', 'Дождь')],
+      ['snow', text('Snow', 'Снег')],
+    ],
+    (v) => {
+      weather = v
+      app?.configure({ weather })
+    },
+  )
+  choices<typeof quality>(
+    quality,
+    [
+      ['auto', text('Auto', 'Авто')],
+      ['low', text('Low', 'Эко')],
+      ['medium', text('Med', 'Сред.')],
+      ['high', text('High', 'Макс.')],
+    ],
+    (v) => {
+      quality = v
+      app?.configure({ quality })
+    },
+  )
+  const sound = button(root, '', () => {
+    muted = !muted
+    app?.configure({ muted })
+    sound.textContent = soundLabel()
+  })
+  function soundLabel() {
+    return muted ? text('Enable sound', 'Включить звук') : text('Mute', 'Выключить звук')
+  }
+  sound.textContent = soundLabel()
+  const info = document.createElement('small')
+  info.textContent = touch.matches
+    ? text(
+        'Move with the left pad. Swipe to look or turn an object. Aim the dot and tap to use.',
+        'Идите с помощью круга слева. Проведите пальцем для обзора или поворота предмета. Наведите точку и коснитесь экрана для действия.',
+      )
+    : text(
+        'C / Ctrl · crouch   Space · jump   E · action   R · inspect   G · place   Q · drop   P · throw',
+        'C / Ctrl · присесть   Пробел · прыжок   E · действие   R · осмотреть   G · поставить   Q · уронить   P · бросить',
+      )
+  root.append(info)
+  button(root, text('Restore original layout', 'Вернуть предметы на места'), () => {
+    if (
+      !confirm(
+        text(
+          'Reset this room, including lamps, doors and all items?',
+          'Сбросить свет, двери и предметы в этой сцене?',
+        ),
+      )
+    )
+      return
+    const saved = app?.action('reset')
+    show(scene)
+    if (!saved) notify('storage')
+    closeSettings()
+  })
+}
+function closeSettings() {
+  get('settings').hidden = true
+  get('options').setAttribute('aria-expanded', 'false')
+}
+get('options').onclick = () => {
+  const next = !get('settings').hidden
+  get('settings').hidden = next
+  get('options').setAttribute('aria-expanded', String(!next))
+}
+stage.addEventListener('pointerdown', closeSettings, true)
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape') closeSettings()
+})
 localize()
 show(scene)

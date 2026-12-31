@@ -1,5 +1,8 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { inside } from './layout.js'
+import { steps } from './furniture.js'
+import { makeProp } from './models.js'
 import type { World } from './world.js'
 import type { Target } from './types.js'
 
@@ -33,6 +36,8 @@ function batchStatic(scene: T.Scene) {
       const key = [
         node.parent?.id,
         node.geometry.id,
+        node.userData.zone,
+        node.userData.surface,
         node.material.id,
         Math.floor(x / 8),
         Math.floor(z / 8),
@@ -54,6 +59,7 @@ function batchStatic(scene: T.Scene) {
       batch.setMatrixAt(i, mesh.matrix)
       mesh.removeFromParent()
     })
+    batch.userData = { ...base.userData }
     batch.computeBoundingSphere()
     parent.add(batch)
   }
@@ -102,13 +108,42 @@ export function buildScene(world: World) {
     const [w, d] = r.size,
       x = r.at[0] + w / 2,
       z = r.at[1] + d / 2
-    box(scene, x, -0.05, z, w, 0.1, d, r.floor ?? '#947052')
-    box(scene, x, plan.height + 0.05, z, w, 0.1, d, '#fcf8f2')
+    box(scene, x, -0.05, z, w, 0.1, d, r.floor ?? '#947052').userData = { zone: r.id, surface: 'floor' }
+    box(scene, x, plan.height + 0.05, z, w, 0.1, d, '#fcf8f2').userData = { zone: r.id, surface: 'plaster' }
   }
   for (const b of world.walls) {
     const h = plan.height - b.bottom
-    box(scene, b.x, b.bottom + h / 2, b.z, b.width, h, b.depth, b.color)
+    box(scene, b.x, b.bottom + h / 2, b.z, b.width, h, b.depth, b.color).userData = {
+      zone: b.zone,
+      surface: 'plaster',
+    }
     if (!b.bottom) box(scene, b.x, 0.045, b.z, b.width + 0.02, 0.09, b.depth + 0.02, '#b5a48c')
+  }
+  for (const win of plan.windows ?? []) {
+    const room = plan.rooms.find((r) => r.id === win.room)!
+    const [x, z] = room.at,
+      [w, d] = room.size
+    const [u, v, angle] = {
+      north: [x + win.offset, z + 0.052, 0],
+      south: [x + win.offset, z + d - 0.052, Math.PI],
+      west: [x + 0.052, z + win.offset, Math.PI / 2],
+      east: [x + w - 0.052, z + win.offset, -Math.PI / 2],
+    }[win.side]
+    const frame = new T.Group()
+    frame.name = win.id
+    frame.position.set(u, win.sill + win.height / 2, v)
+    frame.rotation.y = angle
+    scene.add(frame)
+    const glass = new T.Mesh(new T.PlaneGeometry(win.width, win.height), mat('#7897b1'))
+    glass.userData = { zone: room.id, surface: 'glass' }
+    frame.add(glass)
+    const n = Math.max(1, Math.round(win.width / 0.9)),
+      ink = '#352f2d'
+    for (let i = 0; i <= n; i++)
+      box(frame, win.width * (i / n - 0.5), 0, 0.021, 0.043, win.height, 0.052, ink)
+    for (const y of [-0.5, 0.19, 0.5])
+      box(frame, 0, win.height * y, 0.023, win.width + 0.05, 0.047, 0.061, ink)
+    box(frame, 0, -win.height / 2 - 0.035, 0.043, win.width + 0.12, 0.07, 0.155, '#79523a', 0.009)
   }
   const updates: Array<() => void> = []
   for (const d of world.doors) {
@@ -140,6 +175,11 @@ export function buildScene(world: World) {
     group.name = obj.id
     group.position.set(obj.at[0], 0, obj.at[1])
     group.rotation.y = (-(obj.yaw ?? 0) * Math.PI) / 180
+    group.userData.zone = plan.rooms.find((r) => inside(obj.at, r))?.id
+    group.userData.furniture = obj.id
+    group.userData.surface = obj.type === 'sofa' ? 'fabric' : obj.type === 'lamp' ? 'brass' : 'wood'
+    if (obj.type === 'sofa' || obj.type === 'cabinet') group.userData.loftId = obj.id
+    updates.push(() => group.position.set(obj.at[0], 0, obj.at[1]))
     scene.add(group)
     const [w, h, d] = obj.size,
       color = obj.color ?? '#835d41'
@@ -189,6 +229,60 @@ export function buildScene(world: World) {
       for (const x of [-1, 1])
         for (const z of [-1, 1])
           box(group, x * w * 0.43, (h - thick) / 2, z * d * 0.4, leg, h - thick, leg, wood, 0.007)
+    } else if (obj.type === 'stairs') {
+      const count = steps(obj)
+      for (let i = 0; i < count; i++) {
+        const y = ((i + 1) * h) / count,
+          z = d * (0.5 - (i + 0.5) / count)
+        box(group, 0, y / 2, z, w - 0.016, y, d / count, color)
+        box(group, 0, y - 0.012, z, w, 0.024, d / count + 0.012, wood, 0.004)
+        box(group, 0, y - 0.021, z + d / count / 2 + 0.007, w * 0.84, 0.007, 0.004, '#deaa61')
+      }
+    } else if (obj.type === 'cabinet') {
+      const row = world.drawers.find((c) => c.id === obj.id)!
+      for (const sign of [-1, 1]) {
+        box(group, sign * (w / 2 - 0.018), h / 2, 0, 0.036, h, d, color)
+        box(group, 0, sign * (h / 2 - 0.018) + h / 2, 0, w, 0.036, d, color)
+      }
+      box(group, 0, h * 0.3, 0, w - 0.07, h * 0.5, d - 0.02, wood)
+      box(group, 0, h * 0.5, -d * 0.48, w - 0.07, h, 0.022, wood)
+      for (const frac of [0.17, 0.41])
+        box(group, 0, h * frac, 0.5 * d, w - 0.07, h * 0.225, 0.022, color, 0.008)
+      const tray = new T.Group()
+      group.add(tray)
+      updates.push(() => {
+        tray.position.z = d * 0.74 * row.progress ** 2 * (3 - 2 * row.progress)
+      })
+      box(tray, 0, h * 0.745, d * 0.5, w - 0.075, h * 0.355, 0.028, color, 0.009)
+      box(tray, 0, h * 0.76, d * 0.5 + 0.03, w * 0.23, 0.027, 0.05, '#b68645', 0.009)
+      box(tray, 0, h * 0.595, 0, w - 0.08, 0.025, d - 0.06, '#38291f')
+      for (const sign of [-1, 1])
+        box(tray, sign * (w * 0.5 - 0.053), h * 0.73, 0, 0.02, h * 0.28, d - 0.05, wood)
+      box(tray, 0, h * 0.73, -d * 0.43, w - 0.09, h * 0.28, 0.018, wood)
+      for (let j = 0; j < 4; j++)
+        box(
+          tray,
+          -w * 0.16 + j * 0.009,
+          h * 0.595 + 0.024 + j * 0.012,
+          d * 0.17,
+          w * 0.33,
+          0.012,
+          d * 0.42,
+          j % 2 ? '#e6d9c2' : '#796152',
+          0.004,
+        ).rotation.y = (j - 2) * 0.018
+      for (let j = 0; j < 5; j++)
+        box(
+          tray,
+          w * (0.1 + j * 0.04),
+          h * 0.63,
+          d * 0.17,
+          0.014,
+          0.014,
+          d * 0.42,
+          ['#cf8935', '#446a62', '#b84732'][j % 3],
+          0.005,
+        ).rotation.y = (j - 2) * 0.067
     } else if (obj.type === 'shelf') {
       const thick = Math.min(0.036, w * 0.1, h * 0.05, d * 0.15)
       for (const side of [-1, 1]) box(group, (side * (w - thick)) / 2, h / 2, 0, thick, h, d, color)
@@ -198,12 +292,25 @@ export function buildScene(world: World) {
         box(group, 0, thick / 2 + ((h - thick) * i) / n, 0, w - thick * 2, thick, d, color)
     } else box(group, 0, h / 2, 0, w, h, d, color, 0.012)
   }
+  const props = new Map<string, T.Group>()
+  for (const p of world.props) {
+    const group = makeProp(p)
+    props.set(p.id, group)
+    scene.add(group)
+    updates.push(() => {
+      group.userData.pickThrough = world.player.held === p
+      if (!group.userData.pickThrough) {
+        group.position.set(p.x, p.y, p.z)
+        group.quaternion.fromArray(p.rotation)
+      }
+    })
+  }
   batchStatic(scene)
   function sync() {
     for (const update of updates) update()
   }
   sync()
-  return { scene, sync }
+  return { scene, sync, props }
 }
 
 export function release(scene: T.Scene) {

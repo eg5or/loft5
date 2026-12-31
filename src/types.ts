@@ -9,6 +9,7 @@ export interface Room {
   size: XZ
   wall?: string
   floor?: string
+  floorType?: 'wood' | 'concrete' | 'tile'
 }
 export interface Door {
   id: string
@@ -21,7 +22,7 @@ export interface Door {
 }
 export interface Furniture {
   id: string
-  type: 'table' | 'sofa' | 'lamp' | 'box' | 'shelf'
+  type: 'table' | 'sofa' | 'lamp' | 'box' | 'shelf' | 'stairs' | 'cabinet'
   /** Floor centre, world coordinates. */
   at: XZ
   /** Width, height, depth before rotation. */
@@ -30,8 +31,34 @@ export interface Furniture {
   yaw?: 0 | 90 | 180 | 270
   color?: string
   on?: boolean
+  climbable?: boolean
+}
+export interface WindowPlan {
+  id: string
+  room: string
+  side: 'north' | 'south' | 'east' | 'west'
+  offset: number
+  width: number
+  sill: number
+  height: number
+}
+export interface Prop {
+  id: string
+  kind: 'bottle' | 'book' | 'mug' | 'camera' | 'crate' | 'box'
+  size: [number, number, number]
+  at: XZ
+  /** Height of the bottom face above floor. */
+  y?: number
+  color?: string
+  mass?: number
+  friction?: number
+  bounce?: number
 }
 export interface Plan {
+  id?: string
+  windows?: WindowPlan[]
+  props?: Prop[]
+
   version: 1
   units: 'm'
   height: number
@@ -46,14 +73,42 @@ export interface Issue {
 }
 export interface Target {
   id: string
-  action: 'open' | 'close' | 'on' | 'off'
+  action: 'open' | 'close' | 'on' | 'off' | 'sit' | 'stand' | 'take' | 'place' | 'inspect' | 'carry'
 }
-export interface MountOptions {
+export type Quality = 'low' | 'medium' | 'high'
+export interface Settings {
+  quality?: Quality | 'auto'
+  weather?: 'clear' | 'rain' | 'snow'
+  hour?: number
+  muted?: boolean
+  exposure?: boolean
+  bloom?: boolean
+  volume?: boolean
+  reflections?: boolean
+  pbr?: boolean
+  indirect?: boolean
+  contacts?: boolean
+}
+export interface MountOptions extends Settings {
+  storageKey?: string | false
+  onMessage?: (message: string) => void
   controls?: boolean
   onTarget?: (target: Target | null) => void
   onUse?: (target: Target) => void
 }
 export interface Runtime {
+  world: import('./world.js').World
+  configure(settings: Settings): void
+  stats(): {
+    fps: number
+    quality: string
+    calls: number
+    triangles: number
+    textures: number
+    geometries: number
+  }
+  poseAt(x: number, z: number, yaw: number, pitch: number): boolean
+  action(name: string): boolean
   scene: Scene
   camera: PerspectiveCamera
   renderer: WebGLRenderer

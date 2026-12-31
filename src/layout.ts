@@ -12,6 +12,7 @@ export interface Bounds {
 }
 export interface Wall extends Bounds {
   color: string
+  zone: string
   bottom: number
 }
 export interface Opening extends Door {
@@ -40,10 +41,10 @@ export function inside([x, z]: XZ, r: Room, w = 0, d = 0) {
 }
 
 // Circle/rectangle clearance from the modular floors of the original workshop.
-export function blocked(x: number, z: number, b: Bounds) {
+export function blocked(x: number, z: number, b: Bounds, clearance = radius) {
   const u = Math.max(Math.abs(x - b.x) - b.width * 0.5, 0)
   const v = Math.max(Math.abs(z - b.z) - b.depth * 0.5, 0)
-  return u * u + v * v < radius * radius
+  return u * u + v * v < clearance * clearance
 }
 
 // A shared edge can be shorter than either wall in an offset layout.
@@ -107,7 +108,7 @@ export function wallsFor(plan: Plan, doors: Opening[]) {
             axis === 0
               ? { x: mid, z: center, width: length, depth: wall }
               : { x: center, z: mid, width: wall, depth: length }
-          walls.push({ ...box, color: r.wall ?? '#e9e3da', bottom })
+          walls.push({ ...box, zone: r.id, color: r.wall ?? '#e9e3da', bottom })
         }
         let start = r.at[axis]
         for (const d of doors

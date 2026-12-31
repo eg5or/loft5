@@ -1,0 +1,8 @@
+---
+name: loft5-assets
+description: Prepare measured object envelopes and procedural models for LOFT5 plans and Three.js extensions.
+---
+
+Choose a measured primitive first. Fixed objects support sofa, table, shelf, cabinet, box, stairs and lamp. Loose props use mug, bottle, book, camera, crate or box. Verify world units and forward direction in skills/loft5-space. Place the pivot at the floor centre for furniture and geometric centre for loose geometry. The prop plan y is the bottom face. The physical and visual bounds must match after rotations.
+
+For a custom GLB, check rights, bounding box, scale, texture sizes and normals. Attach the loaded mesh to a named runtime furniture group in custom TypeScript. Keep the collider envelope in JSON. The CLI imports plans and exported HTML, not arbitrary 3D file formats. Add a bundling path for any external dependencies before promising an offline export. Use tests for collision and pick visibility and verify disposal. Keep owner-specific dressing in its own project.

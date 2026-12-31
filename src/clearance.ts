@@ -1,0 +1,64 @@
+import * as T from 'three'
+import { footprint } from './layout.js'
+import type { World } from './world.js'
+
+// Sweep the oriented prop's projected bounds from the eyes, before fitting the wrists.
+// A thin panel may lie entirely between those endpoints.
+export function carryClearance(world: World, eye: T.Vector3) {
+  const matrix = new T.Matrix4(),
+    half = new T.Vector3(),
+    v = new T.Vector3()
+  return (pos: T.Vector3, rotation: T.Quaternion) => {
+    const held = world.player.held
+    if (!held) return
+    const [w, h, d] = held.size
+    const a = matrix.makeRotationFromQuaternion(rotation).elements
+    function radius(i: number) {
+      return (Math.abs(a[i]) * w + Math.abs(a[i + 4]) * h + Math.abs(a[i + 8]) * d) * 0.5
+    }
+    half.set(radius(0), radius(1), radius(2))
+    v.subVectors(pos, eye)
+    let t = 1
+    function cut(x: number, z: number, width: number, depth: number, top: number, bottom = 0) {
+      if (width <= 0 || depth <= 0) return
+      let lo = 0,
+        hi = t
+      function axis(from: number, delta: number, l: number, r: number) {
+        if (Math.abs(delta) < 1e-8) return from >= l && from <= r
+        const u = (l - from) / delta,
+          q = (r - from) / delta
+        lo = Math.max(lo, Math.min(u, q))
+        hi = Math.min(hi, Math.max(u, q))
+        return lo <= hi
+      }
+      const ex = width / 2 + half.x + 0.014,
+        ez = depth / 2 + half.z + 0.014
+      if (
+        !axis(eye.x, v.x, x - ex, x + ex) ||
+        !axis(eye.z, v.z, z - ez, z + ez) ||
+        !axis(eye.y, v.y, bottom - half.y, top + half.y)
+      )
+        return
+      if (lo <= 1e-6 && hi < t) return
+      t = Math.min(t, lo)
+    }
+    for (const b of world.walls) cut(b.x, b.z, b.width, b.depth, world.plan.height, b.bottom)
+    for (const { bounds: b, height } of world.doors) cut(b.x, b.z, b.width, b.depth, height)
+    for (const o of world.plan.objects) {
+      const b = footprint(o)
+      cut(b.x, b.z, b.width, b.depth, o.size[1])
+    }
+    for (const { bounds: b, o } of world.drawers)
+      cut(b.x, b.z, b.width, b.depth, o.size[1] * 0.92, o.size[1] * 0.57)
+    if (t < 1) {
+      pos.x = eye.x + v.x * t
+      pos.z = eye.z + v.z * t
+      // Fold down against an obstruction instead of retracting into the near plane.
+      const tuck = eye.y - half.y - 0.114
+      pos.y = v.y < -0.3 ? Math.max(eye.y + v.y * t, pos.y) : Math.min(tuck, pos.y)
+      if (Math.abs(pos.x - eye.x) < half.x + 0.072 && Math.abs(pos.z - eye.z) < half.z + 0.072)
+        pos.y = Math.min(tuck, pos.y)
+    }
+    pos.y = T.MathUtils.clamp(pos.y, half.y + 0.005, world.plan.height - half.y - 0.005)
+  }
+}
