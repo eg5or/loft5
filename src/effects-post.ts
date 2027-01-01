@@ -153,7 +153,11 @@ export function optics(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Pers
         vec3 bloom=.071 * textureLod(halo,coord,1.35).rgb + .055 * textureLod(halo,coord,2.87).rgb;
         rgb += bloom/(1.+.18*bloom);
       }
-      if (hasGain) rgb *= 2. * texture2D(gain,vec2(.5)).r;
+      if (hasGain) {
+        vec2 radius = coord - .5;
+        float falloff = 1. - .32 * dot(radius,radius);
+        rgb *= 2. * texture2D(gain,vec2(.5)).r * falloff;
+      }
       gl_FragColor = vec4(rgb,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

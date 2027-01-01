@@ -17,11 +17,16 @@ export function skyAt(hour: number, weather: EffectSettings['weather']) {
     altitude * (0.315 + 0.315 * altitude ** 4),
   ).normalize()
   const tint = new T.Color('#96b5ff').lerp(new T.Color('#fff5e3'), day).lerp(new T.Color('#ff9d59'), sunset)
-  const sky = new T.Color('#5573b8')
-    .multiplyScalar(0.19)
+  // The warm solar disc is direct light. The vault stays cool in twilight,
+  // with a short afterglow even after the sun has dropped below the window.
+  const twilight = 1 - T.MathUtils.smoothstep(Math.abs(altitude), 0.06, 0.4)
+  const sky = new T.Color('#577ec6')
+    .multiplyScalar(0.27)
     .lerp(new T.Color('#93c7ff').multiplyScalar(1.63), day * clear)
-    .lerp(new T.Color('#ff9862'), sunset * 0.71)
-  if (weather !== 'clear') sky.lerp(new T.Color('#b6cadd').multiplyScalar(0.053 + day * clear), 0.6)
+    .lerp(new T.Color('#829fec').multiplyScalar(0.56), twilight * (1 - day))
+    .lerp(new T.Color('#ffd0ab'), sunset * day * 0.24)
+  if (weather !== 'clear')
+    sky.lerp(new T.Color('#b6cadd').multiplyScalar(0.085 + 0.16 * twilight + day * clear), 0.6)
   return {
     day,
     sunset,

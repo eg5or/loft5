@@ -1,5 +1,13 @@
 # LOFT5
 
+## 1.0.3 · Blue hour
+
+- Residence 01 opens at dusk. Use the time slider to see daylight on the wood grain or switch to rain after dark. The reading light and the floor lamp share a switch.
+- Window highlights follow the viewer across lacquer and metal. The skyline gains lit interiors, balconies and copper rooftops within the same atlas size.
+- New upholstery, fitted blankets, plants, woven rugs, original prints and photographic details in the apartment and workshop.
+- Camera and book hardware are batched by finish. The LCD, readable pages and existing saves keep working with the same interaction anchors.
+- Fixed wood grain on refrigerator doors and the curtain hem crossing the floor. No change to plan or save versions.
+
 ## 1.0.2 · First public release
 
 - Explore [the browser demo](https://eg5or.github.io/loft5/) or download all four standalone HTML files in one ZIP. Studio can save a plan and export a walkthrough.

@@ -41,8 +41,8 @@ export function createEffects(
     previousRevision = -1
   let previousWeather: EffectSettings['weather'] | undefined, light: ReturnType<typeof skyAt>
   const sunRay = new T.Color('#ffdea4'),
-    upper = new T.Color('#fff5e3'),
-    lower = new T.Color('#dcc09f')
+    upper = new T.Color('#f6f7ff'),
+    lower = new T.Color('#d7b597')
   const floors: T.Mesh[] = []
   const hemispheres: T.HemisphereLight[] = [],
     suns: T.DirectionalLight[] = []
@@ -137,7 +137,7 @@ export function createEffects(
       sun.position.copy(pos).addScaledVector(light.direction, 10)
       sun.color.copy(light.tint)
       sun.intensity = light.beam * (residence ? 4.7 : 2.15)
-      if (residence) sun.color.lerp(sunRay, 0.72)
+      if (residence) sun.color.lerp(sunRay, 0.55)
       if (
         sun.castShadow &&
         (previousHour !== config.hour ||
@@ -153,9 +153,9 @@ export function createEffects(
     previousWeather = config.weather
     previousRevision = world.revision
     for (const hemi of hemispheres) {
-      hemi.color.set('#788ac0').lerp(upper, light.day)
-      hemi.groundColor.set('#665d7a').lerp(lower, light.day)
-      hemi.intensity = residence ? 0.35 + 0.407 * light.light : 0.39 + 0.81 * light.light
+      hemi.color.set('#9eb9ec').lerp(upper, light.day)
+      hemi.groundColor.set('#b69c89').lerp(lower, light.day)
+      hemi.intensity = residence ? 0.38 + 0.374 * light.light : 0.39 + 0.81 * light.light
     }
     let distance = Infinity,
       side = 0

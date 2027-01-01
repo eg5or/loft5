@@ -1,10 +1,10 @@
 # LOFT5
 
-[По-русски](README.ru.md)　·　**[Enter the apartment](https://eg5or.github.io/loft5/LOFT5.html)**　·　[Open Studio](https://eg5or.github.io/loft5/Studio.html)　·　[Download offline ZIP](https://github.com/eg5or/loft5/releases/download/v1.0.2/LOFT5-offline-1.0.2.zip)
+[По-русски](README.ru.md)　·　**[Enter the apartment](https://eg5or.github.io/loft5/LOFT5.html)**　·　[Open Studio](https://eg5or.github.io/loft5/Studio.html)　·　[Download offline ZIP](https://github.com/eg5or/loft5/releases/download/v1.0.3/LOFT5-offline-1.0.3.zip)
 
 Build an interactive first-person space from a JSON floor plan. One plan defines walls, doorways, collisions and objects. Share the walkthrough as a single HTML file. Built with TypeScript, Three.js and Rapier.
 
-[![Residence 01 at sunset in LOFT5](https://raw.githubusercontent.com/eg5or/loft5/v1.0.2/site/media/cover.jpg)](https://eg5or.github.io/loft5/)
+[![Residence 01 at dusk in LOFT5](https://raw.githubusercontent.com/eg5or/loft5/v1.0.3/site/media/cover.jpg)](https://eg5or.github.io/loft5/)
 
 **Try this first.** Walk to the coffee table with WASD. Aim at the camera, press **E** to pick it up, then **F** to take a photo. Turn on the TV to see your shot. On a phone, use the left pad and swipe to look around.
 
@@ -15,7 +15,7 @@ Build an interactive first-person space from a JSON floor plan. One plan defines
 | Walk upstairs and take the lift back down | [Gallery](https://eg5or.github.io/loft5/Architecture.html) |
 | Experiment with lighting on simulated devices | [Twin](https://eg5or.github.io/loft5/Twin.html) |
 
-Visitors need WebGL 2. For offline use, unzip the download and open **LOFT5.html**. Developers can use Node.js 22.12+ with the source checkout or [install the release tarball](https://github.com/eg5or/loft5/releases/download/v1.0.2/loft5-1.0.2.tgz). The package includes a CLI, a local MCP server and [17 agent guides](skills/loft5/SKILL.md).
+Visitors need WebGL 2. For offline use, unzip the download and open **LOFT5.html**. Developers can use Node.js 22.12+ with the source checkout or [install the release tarball](https://github.com/eg5or/loft5/releases/download/v1.0.3/loft5-1.0.3.tgz). The package includes a CLI, a local MCP server and [17 agent guides](skills/loft5/SKILL.md).
 
 [Install and upgrade](docs/release-1.md) · [Engineering layers](docs/utilities.md) · [Agent comparison](docs/trial.md) · [Terms](LICENSE) · [Third-party notices](THIRD_PARTY.md)
 

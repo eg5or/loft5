@@ -50,6 +50,7 @@ const verbs = {
 }
 let lang = navigator.language.startsWith('ru') ? 1 : 0
 let app: Runtime | undefined
+const initialHour = (scene: Scene) => scene === 'residence' ? 18.5 : scene === 'studio' ? 19 : 15.5
 let scene: Scene = 'residence'
 let target: Target | null = null
 let lastRoom = ''
@@ -236,7 +237,7 @@ function show(next: Scene) {
             ]
           : [],
       ...environment(),
-      hour: hour ?? (scene === 'studio' ? 19 : 15.5),
+      hour: hour ?? initialHour(scene),
     })
     app.renderer.domElement.setAttribute('aria-describedby', 'keys')
     app.renderer.shadowMap.enabled = true
@@ -340,7 +341,7 @@ function settings() {
   const opts = get('options')
   opts.setAttribute('aria-label', title.textContent)
   const t = document.createElement('label')
-  const h = hour ?? (scene === 'studio' ? 19 : 15.5)
+  const h = hour ?? initialHour(scene)
   const fmt = (hour: number) => String(Math.floor(hour)).padStart(2, '0') + ':' + (hour % 1 ? '30' : '00')
   const caption = document.createElement('span')
   caption.textContent = text('Time · ', 'Время · ') + fmt(h)

@@ -187,12 +187,18 @@ export function finishMap(kind: Finish, n: number) {
         rough = finishes[kind][1] as number,
         height = dust * 0.33
       if (kind === 'wood' || kind === 'floor') {
-        const warp = 1.75 * Math.sin(u + 3 * v) + 0.55 * Math.cos(2 * u - 5 * v)
-        const vein = Math.sin(47 * v + warp) * 0.6 + 0.4 * Math.cos(15 * v + warp + age)
-        const fibre = grain[Math.floor(j + warp + n) % n] - 0.5
-        height += fibre * 0.24 + vein * 0.17
-        albedo += 0.09 * vein + 0.13 * fibre + 0.09 * dust
-        rough += fibre * 0.1 - vein * 0.06
+        // Interleave bands and open pores in the existing tile. Integer
+        // angular periods wrap across both seams, including the end grain.
+        const warp = 1.85 * Math.sin(u + 3 * v) + .71 * Math.cos(2 * u - 5 * v) + age * .44
+        const ring = 12 * v + warp + 1.17 * Math.cos(v * 3 - Math.sin(u))
+        const band = .5 + .5 * Math.sin(ring)
+        const latewood = band * band * band * band
+        const vein = Math.sin(41 * v + 1.85 * warp + 1.46 * latewood)
+        const fibre = grain[Math.floor(j + warp + n) % n] - .5
+        const pores = Math.max(0, .49 * vein - dust - .57)
+        height += fibre * .21 + vein * .11 - pores * .36
+        albedo += .043 + .069 * vein + .145 * fibre + .096 * dust - .163 * latewood - .22 * pores
+        rough += fibre * .08 - vein * .031 + age * .047 + pores * .32
         if (kind === 'floor') {
           // 1.8 × 0.2 m staggered planks with recessed joints.
           const row = Math.floor(y * 18),
@@ -203,9 +209,9 @@ export function finishMap(kind: Finish, n: number) {
           )
           const recess = Math.max(0, 1 - (joint * n) / 3.6)
           const tint = grain[2 * row + (Math.floor(board) % 2)] - 0.5
-          albedo += tint * 0.26 - 0.28 * recess
+          albedo += tint * 0.36 - 0.32 * recess
           height -= recess * 0.85
-          rough += recess * 0.19
+          rough += recess * 0.19 + tint * .09
         }
       } else if (kind === 'tile') {
         const grout = Math.max(0, 1 - Math.min(x, y, 1 - x, 1 - y) / 0.008)
@@ -257,6 +263,11 @@ export function finishMap(kind: Finish, n: number) {
         const tarnish = Math.max(0, age - 0.17)
         albedo += 0.18 * scratch - 0.31 * tarnish
         rough += 0.23 * tarnish + 0.24 * scratch
+      } else if (kind === 'plaster') {
+        const pits = Math.max(0, -dust - .43) * 2.5
+        height -= pits
+        albedo += .103 * dust - pits
+        rough += .06 * dust
       } else albedo += 0.1 * dust
       data[k * 4] = byte((albedo + (kind === 'plaster' ? 0.006 : 0.026) * age) / 1.2)
       data[k * 4 + 1] = byte(rough + 0.056 * age + 0.06 * dust)

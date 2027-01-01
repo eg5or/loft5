@@ -14,6 +14,7 @@ import {
   type Shade,
   type Vec,
 } from './collection-mesh.js'
+import { inside } from './layout.js'
 import { rug, wallOffset } from './collection-room.js'
 import { onTop, offset } from './furniture.js'
 
@@ -45,6 +46,68 @@ const plate = [
 function vase(b: Batch, x: number, y: number, z: number, r = 0.09, h = 0.185, col = 0xb69b77) {
   b.lathe('ceramic', col, x, y, z, r, h, earthen, 20)
 }
+// A small spun-brass reading light on the same circuit as the floor lamp.
+// Its point is selected by the normal three-source budget, like other fixtures.
+function readingLight(b: Batch) {
+  const { w, h, d, parent } = b
+  const { world } = b.lib
+  const x = 0.22 * w,
+    z = -0.29 * d
+  if (b.lib.clutter < 0.52 || w < 1.3 || !posFree(b, x, z, 0.111)) return
+  const room = world.plan.rooms.find((r) => inside(b.o.at, r))
+  const circuit = room && world.plan.objects.find((o) => o.type === 'lamp' && inside(o.at, room))
+  if (!circuit) return
+  b.lathe('brass', 0x89633a, x, h, z, 0.064, 0.036, [
+    [0, 0],
+    [0.88, 0],
+    [1, 0.1],
+    [0.98, 0.4],
+    [0.88, 0.59],
+    [0.28, 0.8],
+    [0.12, 1],
+  ])
+  b.cylinder('brass', gold, x, h + 0.126, z, 0.005, 0.209, 0.005, 12)
+  b.cylinder('brass', 0x3c2b21, x, h + 0.201, z, 0.016, 0.026, 0.014, 16)
+  b.lathe(
+    'brass',
+    0x885c2a,
+    x,
+    h + 0.208,
+    z,
+    0.101,
+    0.078,
+    [
+      [0.961, 0],
+      [1, 0.045],
+      [0.965, 0.297],
+      [0.889, 0.47],
+      [0.72, 0.69],
+      [0.45, 0.875],
+      [0.1, 1],
+      [0, 1],
+    ],
+    36,
+  )
+  b.cylinder('brass', gold, x, h + 0.29, z, 0.01, 0.01, 0.009)
+  b.cylinder('brass', gold, x, h + 0.208, z, 0.101, 0.004, 0.101, 36)
+  const shade = new T.Mesh(
+    new T.SphereGeometry(0.094, 28, 12, 0, tau, Math.PI * 0.5, Math.PI * 0.5),
+    new T.MeshStandardMaterial({ color: 0xeac897, emissive: 0xffae59, roughness: 0.54 }),
+  )
+  shade.scale.y = 0.39
+  shade.position.set(x, h + 0.206, z)
+  shade.userData.pickThrough = true
+  const lamp = new T.PointLight(0xffbf78, 0, 1.46)
+  lamp.name = 'loft5/reading'
+  lamp.position.set(x, h + 0.16, z)
+  parent.add(shade, lamp)
+  b.lib.steps.push(() => {
+    const on = world.lamps.get(circuit.id)
+    lamp.intensity = on ? 0.196 : 0
+    shade.material.emissiveIntensity = on ? 2.45 : 0
+  })
+}
+
 function posFree(b: Batch, x: number, z: number, rx: number, rz = rx) {
   const [u, v] = offset(b.o, z, x)
   if (Math.abs(x) + rx > b.w * 0.5 || Math.abs(z) + rz > b.d * 0.5) return false
@@ -136,7 +199,10 @@ export function tables(b: Batch) {
     for (const s of [-1, 1])
       b.box('walnut', walnut, 0, h - t - 0.029, s * d * 0.37, w * 0.795, 0.059, d * 0.041, 0.007)
   }
-  if (o.asset === 'table.travertine') rug(b)
+  if (o.asset === 'table.travertine') {
+    rug(b)
+    readingLight(b)
+  }
   if (b.lib.clutter < 0.19 || Math.min(w, d) < 0.48) return
   const details = detail(b.parent, o, b.lib, 7.8)
   if (o.asset === 'desk.writer') {
@@ -162,20 +228,110 @@ export function tables(b: Batch) {
       }
     }
   } else if (island) {
-    if (posFree(b, -w * 0.269, 0, 0.154)) {
-      details.lathe('ceramic', 0xa5825d, -w * 0.269, h, 0, 0.154, 0.082, plate)
-      for (let i = 0; i < 6; i++)
-        details.sphere(
+    const fruit = -w * 0.269
+    if (posFree(b, fruit, 0, 0.154)) {
+      details.lathe('ceramic', 0x425855, fruit, h, 0, 0.154, 0.082, plate)
+      details.lathe('ceramic', 0xd5a363, fruit, h + 0.077, 0, 0.155, 0.005, [
+        [1, 0],
+        [1, 1],
+        [0.98, 1],
+      ])
+      // An uneven ring, with a red apple resting on the fruit below it.
+      const peel = [0xc87f2e, 0x9ca24a, 0xb44427, 0xe9a33b, 0xa2a34a, 0x9f3021]
+      for (let i = 0; i < peel.length; i++) {
+        const a = (i * tau) / 5 + 0.37,
+          span = i === 5 ? 0 : 0.075
+        const x = fruit + Math.sin(a) * span,
+          z = Math.cos(a) * span
+        const base = h + (i === 5 ? 0.074 : 0.015)
+        details.lathe(
           'leaf',
-          i % 2 ? 0xb7ae41 : 0x99a039,
-          -w * 0.269 + 0.073 * Math.sin(i * 1.257),
-          h + (i === 5 ? 0.133 : 0.07),
-          0.073 * Math.cos(i * 1.257),
-          0.042,
-          0.057,
+          peel[i],
+          x,
+          base,
+          z,
           0.044,
-          9,
+          0.085,
+          [
+            [0, 0],
+            [0.59, 0.036],
+            [0.9, 0.25],
+            [1, 0.59],
+            [0.89, 0.87],
+            [0.51, 1],
+            [0, 0.88],
+          ],
+          12,
         )
+        details.rod('leaf', 0x573822, [x, base + 0.075, z], [x + 0.008, base + 0.103, z], 0.002, 0.0015, 5)
+        if (i % 2)
+          details.add(
+            'leaf',
+            0x51683b,
+            new T.SphereGeometry(1, 8, 4).scale(0.034, 0.003, 0.013),
+            x + 0.029,
+            base + 0.091,
+            z,
+            -0.47,
+            0.23,
+            -0.23,
+          )
+      }
+    }
+    // A small end-grain board with cut citrus. Keep the centre/serving side free.
+    const board = -0.067,
+      z = 0.217
+    if (w >= 1.65 && b.lib.clutter > 0.5 && posFree(b, board, z, 0.196, 0.135)) {
+      b.box('walnut', 0x945b32, board, h + 0.01, z, 0.348, 0.02, 0.189, 0.009, 0, -0.201)
+      for (const sign of [-1, 1]) {
+        const shift = sign * 0.129
+        b.box(
+          'walnut',
+          0x502e20,
+          board + shift * Math.cos(0.201),
+          h + 0.0203,
+          z + shift * Math.sin(0.201),
+          0.006,
+          0.0006,
+          0.17,
+          0,
+          0,
+          -0.201,
+        )
+      }
+      for (const sign of [-1, 1]) {
+        const u = board + sign * 0.056,
+          v = z + sign * 0.029
+        details.lathe(
+          'leaf',
+          0xe48722,
+          u,
+          h + 0.02,
+          v,
+          0.041,
+          0.039,
+          [
+            [0, 0],
+            [0.38, 0.035],
+            [0.74, 0.288],
+            [0.94, 0.63],
+            [1, 1],
+            [0, 1],
+          ],
+          16,
+        )
+        details.cylinder('leaf', 0xffdc99, u, h + 0.0596, v, 0.038, 0.0012, 0.038, 16)
+        for (let i = 0; i < 9; i++)
+          details.add(
+            'leaf',
+            0xf6a028,
+            new T.RingGeometry(0.004, 0.035, 3, 1, (i * tau) / 9, tau / 9 - 0.054),
+            u,
+            h + 0.0607,
+            v,
+            -Math.PI / 2,
+          )
+      }
     }
   } else if (posFree(b, 0.037, -d * 0.209, 0.101)) {
     bouquet(details, 0.037, h, -d * 0.209, 0.077)
@@ -451,16 +607,79 @@ export function cabinetry(b: Batch) {
   for (let i = 0; i < n; i++) {
     const x = (i - (n - 1) * 0.5) * unit
     if (oven || i > 0) {
-      b.box('oak', 0x787955, x, Y, face + depth * 0.5, unit - 0.004, H, depth, 0.006)
+      const front = face + depth
+      const split = H > 1.12 && unit > 0.3
+      const lower = split ? 0.694 * H : H
+      const bottom = Y - H / 2
+      // Slightly recessed fronts and fine rails share the cabinet oak.
+      b.box(
+        'oak',
+        0x717455,
+        x,
+        bottom + lower / 2,
+        face + (depth - 0.012) / 2,
+        unit - 0.005,
+        lower,
+        depth - 0.012,
+        0.004,
+      )
+      if (split) {
+        b.box(
+          'oak',
+          0x797c59,
+          x,
+          bottom + (H + lower) / 2 + 0.003,
+          face + depth / 2,
+          unit - 0.005,
+          H - lower - 0.006,
+          depth,
+          0.003,
+        )
+        for (const sign of [-1, 1]) {
+          b.box(
+            'oak',
+            0x848260,
+            x + sign * (unit / 2 - 0.025),
+            bottom + lower / 2,
+            front - 0.006,
+            0.044,
+            lower,
+            0.012,
+          )
+          b.box(
+            'oak',
+            0x848260,
+            x,
+            bottom + lower / 2 + sign * (lower / 2 - 0.022),
+            front - 0.006,
+            unit - 0.094,
+            0.044,
+            0.012,
+          )
+        }
+        const u = x + ((oven ? i : i - 1) % 2 ? -1 : 1) * (unit / 2 - 0.026)
+        for (const dy of [0.072, 0.217])
+          b.rod('brass', 0xaf7944, [u, bottom + dy, front], [u, bottom + dy, front + 0.028], 0.0065)
+        b.cylinder('brass', gold, u, bottom + 0.145, front + 0.028, 0.0065, 0.18, 0.0065, 10)
+      }
     } else {
       for (let k = 0; k < 4; k++) {
         const y = Y - H * 0.5 + k * H * 0.25
         b.box('walnut', 0x8e643e, x, y + 0.016, face + depth * 0.5, unit, 0.032, depth)
-        if (k === 2 && unit > 0.42 && H > 1.19 && depth > 0.24 && b.lib.clutter > 0.2) {
+        const top = y + 0.032,
+          shelf = face + depth * 0.58
+        const stocked = unit > 0.48 && H > 1.19 && depth > 0.298 && b.lib.clutter > 0.2
+        if (!stocked) {
+          if (unit > 0.21 && H > 0.78 && depth > 0.19)
+            vase(b, x, top, shelf, 0.061, 0.127, k % 2 ? ivory : 0x887252)
+        } else if (k === 2) {
           const u = x - unit * 0.21,
-            v = face + depth * 0.58
-          vase(b, u, y + 0.033, v, 0.088, 0.157, 0x775135)
-          vase(b, x + unit * 0.25, y + 0.033, v, 0.09, 0.19, 0xc0ad87)
+            v = shelf
+          vase(b, u, top, v, 0.088, 0.157, 0x775135)
+          const jug = x + unit * 0.19
+          vase(b, jug, top, v, 0.08, 0.216, 0xcf9d60)
+          b.cylinder('ceramic', 0x804934, jug, top + 0.182, v, 0.048, 0.008, 0.048)
+          b.add('ceramic', 0x9d5e36, new T.TorusGeometry(0.042, 0.008, 5, 16), jug + 0.068, top + 0.132, v)
           // Scindapsus trails out over the shelf lip.
           for (let shoot = 0; shoot < 3; shoot++) {
             const start: [number, number, number] = [u, y + 0.164, v]
@@ -492,18 +711,71 @@ export function cabinetry(b: Batch) {
           }
         } else if (k === 1) {
           for (let l = 0; l < 5; l++)
-            b.lathe('ceramic', ivory, x, y + 0.033 + 0.016 * l, face + depth * 0.51, 0.123, 0.039, plate, 20)
-        } else
-          for (let j = 0; j < 3; j++)
-            vase(
-              b,
-              x + (j - 1) * unit * 0.282,
-              y + 0.032,
-              face + depth * 0.57,
-              0.064,
-              0.125 + 0.092 * b.random(),
-              j === 0 ? 0xab8358 : ivory,
+            b.lathe('ceramic', ivory, x + unit * 0.229, top + 0.016 * l, shelf, 0.118, 0.037, plate, 20)
+          for (let l = 0; l < 3; l++)
+            b.lathe(
+              'ceramic',
+              l === 1 ? 0x61817b : 0x315257,
+              x - unit * 0.227,
+              top + l * 0.024,
+              shelf,
+              0.089,
+              0.066,
+              [
+                [0, 0],
+                [0.46, 0],
+                [0.82, 0.43],
+                [1, 1],
+                [0.92, 1],
+                [0.41, 0.14],
+                [0, 0.14],
+              ],
+              16,
             )
+        } else if (k === 3) {
+          // Cookbooks, foil spine rules and one wide stoneware vessel.
+          const colours = [0x90472c, 0xe9cc97, 0x345053, 0xb36335, 0x49332b, 0xb39971]
+          let edge = x - unit * 0.417
+          for (const col of colours) {
+            const thick = 0.023 + b.random() * 0.011,
+              high = 0.181 + b.random() * 0.061
+            const center = edge + thick / 2,
+              lip = shelf + 0.084 + b.random() * 0.012
+            b.box('walnut', col, center, top + high / 2, lip - 0.083, thick, high, 0.166)
+            for (const dy of [0.021, high - 0.026])
+              b.box('brass', gold, center, top + dy, lip + 0.0007, thick * 0.89, 0.004, 0.0014)
+            edge += thick + 0.001
+          }
+          vase(b, x + unit * 0.246, top, shelf, 0.098, 0.153, 0xd4b795)
+        } else {
+          // Glazed tea caddies with turned wooden lids.
+          const enamel = [0x325357, 0xe1c79b, 0x9e4829]
+          for (let j = 0; j < 3; j++) {
+            const u = x + (j - 1) * unit * 0.31,
+              height = 0.192 - j * 0.028
+            b.lathe(
+              'ceramic',
+              enamel[j],
+              u,
+              top,
+              shelf,
+              0.068,
+              height,
+              [
+                [0, 0],
+                [0.88, 0],
+                [1, 0.044],
+                [1, 0.92],
+                [0.87, 0.975],
+                [0.87, 1],
+              ],
+              18,
+            )
+            b.cylinder('walnut', 0x94552f, u, top + height + 0.008, shelf, 0.065, 0.016, 0.061)
+            b.cylinder('brass', gold, u, top + height + 0.024, shelf, 0.012, 0.016, 0.016, 10)
+            b.box('brass', gold, u, top + height * 0.55, shelf + 0.067, 0.048, 0.025, 0.004)
+          }
+        }
       }
     }
   }
@@ -541,24 +813,37 @@ export function cabinetry(b: Batch) {
         b.sphere('walnut', i ? 0xb18656 : 0x61422c, X, h + 0.165, z, 0.036, 0.038, 0.036, 10)
       }
     } else if (w > 1.65) {
+      // Rounded paddle boards lean on the splashback. Shape the grip and its
+      // hanging hole as part of the same slab so there is no seam at the neck.
       for (let i = 0; i < 2; i++) {
-        const x = w * 0.34 + i * 0.099,
-          tall = 0.36 - i * 0.091,
-          z = face + 0.065 + i * 0.043
-        b.box('walnut', i ? 0x89502d : 0xc38f5b, x, h + tall / 2, z, 0.253, tall, 0.029, 0.012, -0.11)
-        b.box(
-          'walnut',
-          i ? 0x89502d : 0xc38f5b,
-          x,
-          h + tall + 0.044,
-          z - 0.025,
-          0.05,
-          0.101,
-          0.027,
-          0.009,
-          -0.11,
-        )
-        b.cylinder('brass', gold, x, h + 0.011, z + 0.018, 0.035, 0.01)
+        const x = w * 0.326 + i * 0.104,
+          z = face + 0.089 + i * 0.039
+        const high = 0.338 - i * 0.091,
+          edge = 0.124 - 0.016 * i
+        if (!posFree(b, x, z - 0.023, edge + 0.004, 0.043)) continue
+        const board = new T.Shape()
+        board.moveTo(-edge + 0.024, 0)
+        board.lineTo(edge - 0.024, 0)
+        board.quadraticCurveTo(edge, 0, edge, 0.024)
+        board.lineTo(edge, high - 0.05)
+        board.bezierCurveTo(edge, high + 0.022, 0.024, high - 0.033, 0.024, high + 0.026)
+        board.lineTo(0.024, high + 0.079)
+        board.bezierCurveTo(0.024, high + 0.111, -0.024, high + 0.111, -0.024, high + 0.079)
+        board.lineTo(-0.024, high + 0.026)
+        board.bezierCurveTo(-0.024, high - 0.033, -edge, high + 0.022, -edge, high - 0.05)
+        board.lineTo(-edge, 0.024)
+        board.quadraticCurveTo(-edge, 0, -edge + 0.024, 0)
+        const hole = new T.Path()
+        hole.absarc(0, high + 0.074, 0.0115, 0, tau, true)
+        board.holes.push(hole)
+        const slab = new T.ExtrudeGeometry(board, {
+          depth: 0.021,
+          bevelThickness: 0.002,
+          bevelSize: 0.002,
+          bevelSegments: 1,
+          curveSegments: 6,
+        }).translate(0, 0, -0.0105)
+        b.add('walnut', i ? 0x804124 : 0xc89255, slab, x, h + 0.0032, z, -0.11)
       }
     }
   }

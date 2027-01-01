@@ -22,7 +22,7 @@ include('architect assets character inspect interactions interior lighting mater
 include('browser capture-core capture-image capture-media capture-plan capture-review capture-stereo capture library loft5 mcp pack-geometry pack-loader pack-textures pack project twin-bridge walk', 'bin/', '.mjs')
 const modules = [
   'architecture-mesh architecture assets atmosphere-contact atmosphere-sky atmosphere body brief building clearance',
-  'collection-art collection-fabric collection-fixtures collection-mesh collection-plants collection-room collection contacts',
+  'collection-art collection-fabric collection-fixtures collection-mesh collection-plants collection-room collection contacts decor-print textile',
   'devices devicesExtensions devicesFluid devicesKitchen devicesMedia devicesPrinter devicesSpill devicesState edit-props edit',
   'effects-bake effects-contact effects-post effects-surface effects-weather effects-zones effects fingers finishes furnish',
   'furniture garment grip index interiorTwin layout models motion pack-finishes performance physics portable portals runtime',

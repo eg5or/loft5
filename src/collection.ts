@@ -105,12 +105,20 @@ function light(b: Batch) {
     shade.scale.setScalar(1)
   } else {
     // A woven skirt with turned hems breaks up the direct view of the bulb.
-    const shell = new T.CylinderGeometry(0.35, 0.5, 1, 80, 5, true)
+    const shell = new T.CylinderGeometry(0.35, 0.5, 1, 96, 10, true)
     const p = shell.attributes.position
+    const fabric = new T.BufferAttribute(new Float32Array(p.count * 3), 3)
     for (let i = 0; i < p.count; i++) {
-      const factor = 1 + Math.cos(40 * Math.atan2(p.getX(i), p.getZ(i))) * 0.012
+      const fold = Math.cos(48 * Math.atan2(p.getX(i), p.getZ(i)))
+      const factor = 1 + fold * 0.014
+      const rim = 1 - 1.94 * p.getY(i) ** 2
+      const light = (0.87 + 0.13 * fold) * rim
+      fabric.setXYZ(i, light, light * (0.74 + 0.26 * rim), light * (0.48 + 0.52 * rim))
       p.setXYZ(i, p.getX(i) * factor, p.getY(i), p.getZ(i) * factor)
     }
+    shell.setAttribute('color', fabric)
+    shade.material.vertexColors = true
+    shade.material.userData.pleated = true
     shell.computeVertexNormals()
     shade.geometry = shell
     for (const rim of [-1, 1]) {

@@ -25,7 +25,7 @@ const common = `
   uniform vec3 loftSun, loftSky, loftTint, loftReturn;
   uniform vec4 loftRoom, loftFinish, loftWindow, loftInward, loftWear;
   uniform mat4 loftProjection;
-  uniform float loftBeam,loftScale;
+  uniform float loftBeam,loftScale,loftCeiling;
   uniform bool loftIndirect, loftContacts, loftPBR, loftVolume, loftReflection;
 
   float loftLocalLight(vec3 positionInView) {
@@ -123,13 +123,42 @@ const indirect = `
     vec3 toward=loftWindow.xyz-loftPoint;
     vec3 incoming=toward*inversesqrt(max(.01,dot(toward,toward)));
     float skySide=clamp(dot(loftN,incoming),-1.,1.);
-    float directional=loftWindow.w>0.? .67+.59*skySide:1.;
-    vec3 daylight=mix(loftSky,loftTint*min(1.,dot(loftSky,vec3(.2126,.7152,.0722))),.27)*vec3(1.,.927,.852);
-    vec3 bounce = daylight * (.084 + .67 * field.g*directional)*loftScale
-      + vec3(1.,.49,.182) * field.b * .38;
-    reflectedLight.indirectDiffuse *= .62 + .38 * field.a;
-    reflectedLight.indirectDiffuse += material.diffuseColor * bounce * loftReturn;
-    reflectedLight.indirectSpecular += material.specularColor * bounce * .61;
+    float directional=loftWindow.w>0.? .63+.64*skySide:1.;
+    vec3 daylight=mix(loftSky,loftTint*dot(loftSky,vec3(.2126,.7152,.0722)),.11);
+    vec3 skyFill = daylight * field.g * loftScale;
+    // Keep an upward skylight gradient even near a wide opening. Fold soft
+    // contact into the existing field where walls meet the ceiling and floor.
+    float heightFalloff = .64 + .36 * smoothstep(.0,1.45,loftPoint.y);
+    float edges = smoothstep(0.,.32,min(loftPoint.y,loftCeiling-loftPoint.y));
+    float cove = mix(.72,1.,edges+abs(loftN.y)*(1.-edges));
+    vec3 bounce = (.051*daylight*loftScale + .86 * skyFill * max(0.,directional))*heightFalloff
+      + vec3(1.,.51,.21) * field.b * (.21 + .11 * heightFalloff);
+    reflectedLight.indirectDiffuse *= (.54 + .46 * field.a) * cove;
+    reflectedLight.indirectDiffuse += material.diffuseColor * bounce * loftReturn * cove;
+    reflectedLight.indirectSpecular += material.specularColor * bounce * .65;
+    float grazing = 1. - saturate(dot(geometryViewDir,normal));
+    float edgeLight = grazing * grazing;
+    if (loftFinish.w == -2.) {
+      // Soft fibre sheen on silhouettes. Use only incident light.
+      reflectedLight.indirectSpecular += sqrt(material.diffuseColor) * (.28*skyFill + .09*bounce) * edgeLight;
+    } else if (loftFinish.w == -1.) {
+      reflectedLight.indirectDiffuse += sqrt(material.diffuseColor) * skyFill *
+        vec3(.38,.47,.16) * (.26+.74*max(-skySide,0.));
+    } else if (loftWindow.w > 0. && loftFinish.w == 0. && roughnessFactor < .71) {
+      // Reflect the window as a finite area emitter, with a spread that grows
+      // with distance and roughness. No cubemap, depth lookup or extra camera.
+      vec3 ray = transformNormalByInverseViewMatrix(reflect(-geometryViewDir,normal),viewMatrix);
+      float cosine = -dot(ray,loftInward.xyz);
+      float reach = -dot(toward,loftInward.xyz);
+      vec3 miss = ray * reach - toward * cosine;
+      vec2 error = vec2(dot(miss.xz,vec2(loftInward.z,-loftInward.x)),miss.y);
+      vec2 box = vec2(loftWindow.w,loftInward.w)*cosine - abs(error);
+      float blur = .019 + roughnessFactor*roughnessFactor * (1.3*reach+.28);
+      float pane = smoothstep(-blur,blur,min(box.x,box.y)) * smoothstep(.0,.18,cosine)
+        * (1.-smoothstep(.24,.71,roughnessFactor)) * step(.0,reach);
+      vec3 f = mix(material.specularColor,vec3(.82),edgeLight*edgeLight);
+      reflectedLight.indirectSpecular += f * daylight * (2.4 * pane * field.a);
+    }
   }
   if (loftReflection && loftFinish.w > .5 && loftN.y > .72 && cameraPosition.y > 0.) {
     vec4 projected = loftProjection * vec4(loftPoint,1.);
@@ -137,7 +166,7 @@ const indirect = `
     float gloss = 1. - roughnessFactor;
     float lod = .19 + 6. * roughnessFactor * roughnessFactor;
     vec3 reflection = textureLod(loftMirror,mirrorUV,lod).rgb;
-    float fresnel = .052 + .34 * pow(1. - clamp(dot(geometryViewDir,normal),0.,1.),4.);
+    float fresnel = .063 + .36 * pow(1. - clamp(dot(geometryViewDir,normal),0.,1.),4.);
     vec2 inset=min(mirrorUV,1.-mirrorUV);
     fresnel *= smoothstep(.0,.027,min(inset.x,inset.y))*smoothstep(.0,.045,projected.w)*mix(.7,1.,field.a);
     reflectedLight.indirectSpecular += reflection * fresnel * gloss;
@@ -149,6 +178,15 @@ const indirect = `
     reflectedLight.indirectDiffuse *= occlusion;
     reflectedLight.indirectSpecular *= occlusion;
   }
+  #ifdef USE_COLOR
+    if (loftFinish.w < -2.5) {
+      // The bulb is inside this two-sided shade. Limit self-illumination
+      // and use the actual pleats for the transmitted-light falloff.
+      reflectedLight.directDiffuse *= .21;
+      reflectedLight.directSpecular *= .08;
+      totalEmissiveRadiance *= vColor.rgb;
+    }
+  #endif
   totalEmissiveRadiance += loftScatter(loftPoint) * loftTint;
 `
 
@@ -160,7 +198,17 @@ export function prepareSurface(
 ) {
   const [pitch, , metal, slope] = finishes[kind]
   const spec = material.userData.finish
-  const finish = new T.Vector4(spec?.period ?? pitch, slope, spec?.metalness ?? metal, floor ? 1 : 0)
+  // w identifies mutually exclusive responses, avoiding shader permutations.
+  const response = material.userData.pleated
+    ? -3
+    : floor
+      ? 1
+      : kind === 'leaf'
+        ? -1
+        : kind === 'fabric' || kind === 'boucle'
+          ? -2
+          : 0
+  const finish = new T.Vector4(spec?.period ?? pitch, slope, spec?.metalness ?? metal, response)
   const wear = new T.Vector4(
     spec?.wear ?? 0,
     spec ? spec.roughness - finishes[kind][1] : 0,

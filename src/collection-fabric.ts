@@ -1,19 +1,31 @@
 import * as T from 'three'
+import { Batch, detail, walnut, ivory, clamp } from './collection-mesh.js'
+import { finishCovers, printCover } from './textile.js'
+
+type Cushion = { leather: boolean; buttons: boolean; phase: number; arm?: boolean }
 
 // A rounded box spends almost all its samples on the bevel and spans the
 // middle with two triangles. Keep a grid over the flat cut too, for the
 // depression under the sitter and the pulls around upholstered buttons.
-export function saddlePad(w: number, h: number, d: number) {
+export function saddlePad(w: number, h: number, d: number, cutStyle?: Cushion) {
   const seat = h < d
-  const buttons = !seat && w > 0.7
+  const buttons = !seat && !!cutStyle?.buttons
   const dims = [w, h, d]
   const wide = seat && w > 1
-  const steps = [wide ? 20 : 13, seat ? 7 : 12, seat ? (wide ? 15 : 12) : 7]
+  const narrow = cutStyle && !buttons && !wide
+  const steps = [
+    wide ? 20 : buttons ? 18 : narrow ? 12 : 14,
+    seat ? 7 : buttons ? 14 : narrow ? 10 : 12,
+    seat ? (wide ? 15 : narrow ? 10 : 12) : 7,
+  ]
   const shell = new T.BoxGeometry(w, h, d, steps[0], steps[1], steps[2])
   const { position, normal, uv } = shell.attributes
-  const radius = Math.min(h, d) * 0.384
+  const radius = Math.min(w, h, d) * 0.384
   const core = dims.map((s) => s * 0.5 - radius)
   const ids = new Uint32Array(position.count)
+  const tint = cutStyle && new T.BufferAttribute(new Float32Array(position.count * 3), 3)
+  const phase = cutStyle?.phase ?? 0
+  const patina = cutStyle?.leather
   const cut = [0, 0, 0],
     bend = [0, 0, 0]
   for (let i = 0; i < position.count; i++) {
@@ -27,7 +39,13 @@ export function saddlePad(w: number, h: number, d: number) {
       cut[k] = ((2 * (t - 3)) / (n - 6) - 1) * core[k]
       bend[k] = j - t
     }
-    const f = radius / Math.hypot(...bend)
+    // A sewn groove and its rounded lip are part of the panel grid. They
+    // survive minification, with no overlapping sub-pixel seam geometry.
+    const facingCut = bend[seat ? 1 : 2]
+    const acrossCut = Math.max(Math.abs(bend[0]), Math.abs(bend[seat ? 2 : 1]))
+    const seam = cutStyle && Math.abs(facingCut) === 3 && acrossCut === 3
+    const piping = cutStyle && Math.abs(facingCut) === 3 && acrossCut === 2
+    const f = (radius + (seam ? -0.0014 : piping ? 0.0007 : 0)) / Math.hypot(...bend)
     const x = cut[0] + f * bend[0]
     const y = cut[1] + f * bend[1]
     const z = cut[2] + f * bend[2]
@@ -38,18 +56,39 @@ export function saddlePad(w: number, h: number, d: number) {
       rimV = 1 - v * v
     const pressure = Math.exp(-4.7 * (u - 0.06) ** 2 - 6.1 * (v + 0.14) ** 2)
     const slack =
-      0.0058 * Math.exp(-3.6 * rimU) * Math.sin(22 * v + 4 * u + 2.3 * Math.cos(7 * v)) +
-      0.0044 * Math.exp(-4.7 * rimV) * Math.sin(28 * u - 5 * v + 1.8 * Math.sin(9 * u))
-    let bulge = wide
-      ? (slack * 0.36 + 0.0031 * rimU * rimV) * (1 - T.MathUtils.smoothstep(Math.abs(x), 0.229, 0.31))
-      : (seat ? 0.019 : 0.021) * rimU * rimV - (seat ? 0.016 : 0.008) * pressure + slack
+      0.0058 * Math.exp(-3.6 * rimU) * Math.sin(22 * v + 4 * u + phase + 2.3 * Math.cos(7 * v)) +
+      0.0044 * Math.exp(-4.7 * rimV) * Math.sin(28 * u - 5 * v + phase + 1.8 * Math.sin(9 * u))
+    let bulge =
+      wide && !cutStyle
+        ? (slack * 0.36 + 0.0031 * rimU * rimV) * (1 - T.MathUtils.smoothstep(Math.abs(x), 0.229, 0.31))
+        : (seat ? 0.019 : 0.021) * rimU * rimV - (seat ? 0.016 : 0.008) * pressure + slack
+    let tuft = 0
     if (buttons) {
-      // The three button stems on the lounge chair are 19 cm apart.
-      const dx = x - 0.19 * T.MathUtils.clamp(Math.round(x / 0.19), -1, 1)
-      const dy = y + 0.029
-      const cup = Math.exp(-((dx * dx + dy * dy) / 0.0016))
-      const pull = Math.exp(-((Math.abs(dx) - Math.abs(dy)) ** 2) / 0.00022)
-      bulge = T.MathUtils.lerp(bulge - 0.005 * pull * Math.sqrt(cup), 0.0065, cup)
+      // The button cores sit four flat-panel subdivisions apart. Resolve
+      // the diagonal tension lines on the same lattice as the stems.
+      const step = (2 * core[0]) / (steps[0] - 6)
+      const dx = x / step - 4 * clamp(Math.round(x / (4 * step)), -1, 1)
+      const dy = y / ((2 * core[1]) / (steps[1] - 6))
+      const cup = Math.exp(-0.88 * (dx * dx + dy * dy))
+      const pull = Math.exp(-2.2 * (Math.abs(dx) - Math.abs(dy)) ** 2)
+      tuft = 0.72 * cup + 0.28 * pull * Math.exp(-0.26 * (dx * dx + dy * dy))
+      bulge -= Math.min(0.048, d * 0.19) * tuft
+    }
+    if (tint) {
+      const facing = seat ? y / h : z / d
+      // Natural occlusion at cushion joins and deeper creases. The
+      // backward-facing surface stays readable when walking around a chair.
+      const contact = 1 - 0.42 * Math.exp(-14 * rimU) - 0.27 * Math.exp(-12 * rimV)
+      const under = seat ? 0.66 + 0.34 * (0.5 + facing) : 0.71 + 0.29 * (0.5 + y / h)
+      const ripple = 0.5 * Math.sin(17 * u + 8.3 * v + phase) + 0.5 * Math.cos(9 * u - 11 * v)
+      const edge = Math.exp(-5 * Math.abs(facing - 0.37))
+      const polish = patina ? 1.06 + 0.36 * edge + 0.12 * ripple : 1 + 0.036 * ripple
+      const thread = seam ? 0.59 : piping ? 1.09 : 1
+      const value = polish * under * contact * (1 - 0.67 * tuft * front) * (1 + 17 * slack) * thread
+      tint.setXYZ(i, value, value * (patina ? 1 + 0.11 * edge : 1), value)
+      bulge += 0.005 * (rimU * rimV + ripple * edge)
+      // Keep padding behind the walnut stiles, even at the crest of a fold.
+      if (cutStyle.arm) bulge = Math.min(d * 0.116, bulge * 0.38)
     }
     position.setXYZ(i, x, y + (seat ? front * bulge : 0), z + (seat ? 0 : front * bulge))
     // Use the rolled distance at a corner so a crease doesn't widen where
@@ -65,6 +104,7 @@ export function saddlePad(w: number, h: number, d: number) {
 
   // Weld only shading normals. Averaging the three cuts at a corner
   // removes seams in highlights without connecting their texture charts.
+  if (tint) shell.setAttribute('color', tint)
   shell.computeVertexNormals()
   const sums = new Map<number, T.Vector3>()
   const n = new T.Vector3()
@@ -85,7 +125,7 @@ export function saddlePad(w: number, h: number, d: number) {
 
 // Two pressurised cloth surfaces stitched together. Puckering is strongest
 // close to the seam and the piping follows the same compressed edges.
-export function makePillow(width: number, height: number, depth: number, phase: number) {
+export function makePillow(width: number, height: number, depth: number, phase: number, panel?: number) {
   const shape = (u: number, v: number, side: number) => {
     const rim = Math.max(0, (1 - u * u) * (1 - v * v))
     const foldX =
@@ -101,7 +141,7 @@ export function makePillow(width: number, height: number, depth: number, phase: 
     const y = height * 0.5 * v * (1 - 0.058 * (1 - u * u)) + 0.009 * foldY - 0.019 * pinch
     return new T.Vector3(x, y, z + 0.016 * Math.sin(4 * u + phase + v) + 0.007 * Math.cos(v * 5.61 + u))
   }
-  const count = 14
+  const count = panel === undefined ? 14 : 12
   const panels = [-1, 1].map((side) => {
     const geo = new T.PlaneGeometry(1, 1, count, count)
     const pos = geo.attributes.position,
@@ -114,8 +154,11 @@ export function makePillow(width: number, height: number, depth: number, phase: 
       // Feed the same length of yarn into both directions, including the
       // return at the piping. Each cover is cut from a different part.
       const ease = 1 + 0.18 * (1 - (x * x + y * y) / 2)
-      uv.setXY(i, phase + 1.46 * width * x * ease, phase * 0.61 + 1.46 * height * y * ease)
+      if (panel === undefined)
+        uv.setXY(i, phase + 1.46 * width * x * ease, phase * 0.61 + 1.46 * height * y * ease)
+      else uv.setXY(i, 0.5 + 0.5 * x * (1.18 - 0.18 * x * x), 0.5 + 0.5 * y * (1.18 - 0.18 * y * y))
     }
+    if (panel !== undefined) printCover(geo, panel, false)
     geo.computeVertexNormals()
     return geo
   })
@@ -134,9 +177,9 @@ export function makePillow(width: number, height: number, depth: number, phase: 
   for (let i = 0; i < welt.count; i++) {
     welt.setXY(i, 2.92 * length * welt.getX(i), 0.083 * welt.getY(i))
   }
+  if (panel !== undefined) printCover(piping, panel, true)
   return [...panels, piping]
 }
-import { Batch, detail, walnut, ink, ivory, gold, tau, clamp } from './collection-mesh.js'
 
 // Parametric contact depression, in seat space. Only the occupied seat
 // updates its buffer and updates stop once the pad has settled.
@@ -220,15 +263,18 @@ function throwCloth(b: Batch, bed: boolean) {
       [0.354, -0.337],
     ].map(([z, y]) => new T.Vector3(0, top + y * top * 1.72, lip + (z - 0.33) * d)),
   )
-  const g = new T.PlaneGeometry(1, 1, bed ? 54 : 31, 26)
+  const g = new T.PlaneGeometry(1, 1, bed ? 54 : 31, bed ? 26 : 20)
   const { position: p, uv } = g.attributes
+  const tint = !bed && new T.BufferAttribute(new Float32Array(p.count * 3), 3)
   for (let i = 0; i < p.count; i++) {
     const u = uv.getX(i),
-      v = uv.getY(i)
+      v = 1 - uv.getY(i)
     const c = curve.getPointAt(v),
       t = curve.getTangentAt(v)
     const drop = T.MathUtils.smoothstep(v, 0.55, 0.9)
+    const gather = bed ? 0 : Math.exp(-1.6 * v) * (0.011 + 0.015 * Math.cos(18 * u + 3 * v))
     const drape =
+      gather +
       0.026 +
       0.014 * Math.sin(28 * u + 3.7 * v) +
       0.006 * Math.sin(51 * u - 2.6 * v) +
@@ -239,13 +285,19 @@ function throwCloth(b: Batch, bed: boolean) {
       c.y + t.z * drape + drop * 0.034 * Math.cos(9 * u),
       c.z - t.y * drape,
     )
-    uv.setXY(i, u * width, v)
+    if (tint) {
+      const occlusion = 0.74 + 0.26 * T.MathUtils.smoothstep(drape, 0, 0.048)
+      tint.setXYZ(i, occlusion, occlusion, occlusion)
+      uv.setXY(i, (262 + u * 244) / 512, (6 + v * 244) / 256)
+    } else uv.setXY(i, u * width, v)
   }
+  if (tint) g.setAttribute('color', tint)
   g.computeVertexNormals()
   // The throw is visible from both sides, the final row carries a knotted fringe.
-  const col = bed ? 0x8e573d : 0xb99f79
+  const col = bed ? 0x8e573d : 0xffffff
+  const row = (1 + g.parameters.widthSegments) * g.parameters.heightSegments
   for (let i = 0; i <= 31; i++) {
-    const j = Math.round((i / 31) * g.parameters.widthSegments)
+    const j = row + Math.round((i / 31) * g.parameters.widthSegments)
     const u = p.getX(j),
       v = p.getY(j),
       z = p.getZ(j)
@@ -259,6 +311,14 @@ function throwCloth(b: Batch, bed: boolean) {
       4,
     )
   }
+  if (!bed) {
+    // Fringe yarn is cut from undyed fabric, not the tartan.
+    const strand = b.bins.get('wool')!.uv
+    for (let i = 0; i < strand.length; i += 2) {
+      strand[i] = 0.125
+      strand[i + 1] = 0.25
+    }
+  }
   b.add('wool', col, g)
 }
 export function seating(b: Batch) {
@@ -267,8 +327,10 @@ export function seating(b: Batch) {
     tone = o.color ?? 0xdbcdb1
   const chairs = o.asset === 'chair.dine'
   const stool = o.asset === 'ottoman.round'
-  const leather = o.asset === 'sofa.chesterfield'
-  const edge = clamp(w * 0.078, 0.055, 0.174),
+  const chester = o.asset === 'sofa.chesterfield'
+  const lounge = o.asset === 'chair.cloud'
+  const leather = base.startsWith('leather') || chester
+  const edge = clamp(w * (lounge ? 0.115 : 0.078), 0.055, 0.174),
     deck = h * 0.51
   if (stool) {
     b.cylinder('walnut', walnut, 0, h * 0.05, 0, w * 0.41, h * 0.1)
@@ -320,39 +382,105 @@ export function seating(b: Batch) {
     b.add('walnut', walnut, saddlePad(w, h * 0.193, d * 0.128), 0, h * 0.892, -0.369 * d, -0.16)
     return foam(b)
   }
-  b.box('walnut', 0x563823, 0, h * 0.071, 0, w * 0.882, h * 0.142, d * 0.901, 0.021)
-  b.box(base, tone, 0, h * 0.217, 0, w, h * 0.273, d * 0.973, 0.074)
+  const button = new T.Color(tone).multiplyScalar(1.43).getHex()
+  if (lounge) {
+    b.box('walnut', walnut, 0, h * 0.14, 0, w * 0.965, h * 0.067, d * 0.93, 0.011)
+    b.box(base, tone, 0, h * 0.252, 0, w * 0.967, h * 0.18, d * 0.955, 0.047)
+    for (const sign of [-1, 1]) {
+      const x = sign * (w - edge) * 0.5
+      for (const end of [-1, 1]) {
+        b.rod(
+          'walnut',
+          walnut,
+          [sign * w * 0.46, 0.008, end * d * 0.438],
+          [sign * w * 0.414, h * 0.15, end * d * 0.384],
+          0.017,
+          0.033,
+          10,
+        )
+        b.box(
+          'walnut',
+          walnut,
+          x,
+          h * 0.443,
+          end * d * 0.372,
+          edge * 0.98,
+          h * 0.586,
+          0.049,
+          0.011,
+          -end * 0.123,
+        )
+        b.sphere(
+          'walnut',
+          0xd4a15f,
+          sign * (w / 2 - 0.002),
+          h * 0.672,
+          end * d * 0.372 - end * h * 0.028,
+          0.005,
+          0.009,
+          0.009,
+          8,
+        )
+      }
+      b.box('walnut', walnut, x, h * 0.737, 0, edge, 0.039, d * 0.934, 0.016)
+    }
+  } else {
+    b.box('walnut', 0x563823, 0, h * 0.071, 0, w * 0.882, h * 0.142, d * 0.901, 0.021)
+    b.box(base, tone, 0, h * 0.217, 0, w, h * 0.273, d * 0.973, 0.074)
+  }
   const n = Math.max(1, Math.round(w / 1.003)),
     unit = (w - 2 * edge) / n
   for (const sign of [-1, 1]) {
-    const armH = leather ? 0.817 : 0.617
-    b.box(base, tone, sign * (w - edge) * 0.5, h * (0.12 + armH * 0.5), 0, edge, h * armH, d, edge * 0.49)
+    const armH = chester ? 0.817 : lounge ? 0.564 : 0.617
+    const arm = saddlePad(d, h * armH, edge * (lounge ? 0.68 : 1), {
+      leather,
+      buttons: false,
+      phase: sign * 2.4,
+      arm: true,
+    })
+    const x = sign * (w - edge) * 0.5,
+      y = h * ((lounge ? 0.163 : 0.12) + armH * 0.5)
+    b.add(base, tone, arm, x, y, 0, 0, (sign * Math.PI) / 2)
   }
   for (let i = 0; i < n; i++) {
     const x = (i - (n - 1) * 0.5) * unit
-    b.add(base, tone, saddlePad(unit - 0.008, h * 0.234, d * 0.777), x, deck - h * 0.118, d * 0.098)
-    b.add(base, tone, saddlePad(unit - 0.004, h * 0.66, d * 0.245), x, h * 0.665, -d * 0.351, -0.089)
-    if (leather) {
-      for (let k = -1; k <= 1; k++)
-        b.sphere('leather', 0x53311e, x + k * 0.19, h * 0.66 - 0.029, -d * 0.351 + d * 0.131, 0.014)
+    const seat = saddlePad(unit - 0.008, h * 0.234, d * 0.777, { leather, buttons: false, phase: 1.9 * i })
+    b.add(base, tone, seat, x, deck - h * 0.118, d * 0.098)
+    const buttons = leather && h * 0.66 > d * 0.245
+    const back = saddlePad(unit - 0.004, h * 0.66, d * 0.245, { leather, buttons, phase: 1.7 * i + 0.6 })
+    const y = h * 0.665,
+      z = -d * 0.351,
+      tilt = -0.089
+    if (buttons) {
+      const { widthSegments: cols, heightSegments: rows } = back.parameters
+      const centre = back.index!.getX(back.groups[4].start) + (rows / 2) * (cols + 1) + cols / 2
+      const axis = new T.Vector3(1, 0, 0),
+        pt = new T.Vector3()
+      for (let k = -1; k <= 1; k++) {
+        pt.fromBufferAttribute(back.attributes.position, centre + k * 4)
+        pt.z += 0.003
+        pt.applyAxisAngle(axis, tilt)
+        b.sphere(base, button, x + pt.x, y + pt.y, z + pt.z, 0.014, 0.014, 0.008, 8)
+      }
     }
+    b.add(base, tone, back, x, y, z, tilt)
   }
   if (o.pillows || o.blanket) {
     const accent = detail(b.parent, o, b.lib, 8.5)
-    const colors = [0xc09f7c, 0xa75227, 0xd7bd8a, 0x646233, 0x7d4939]
     const count = clamp(Math.round(o.pillows ?? 0), 0, Math.floor(w / 0.52))
     for (let i = 0; i < count; i++) {
       const s = i % 2 ? 1 : -1,
         j = Math.floor(i / 2)
-      const width = Math.min(0.459, h * (0.585 + 0.018 * i), w * 0.28)
-      const x = s * (w * 0.5 - edge - width * 0.46 - j * width * 0.783)
-      const y = deck + width * 0.42,
-        z = d * (-0.061 + j * 0.134)
-      for (const g of makePillow(width, width, 0.21, 1 + i * 0.7))
-        accent.add('velvet', colors[(i * 3) % colors.length], g, x, y, z, -0.19, -s * 0.17, -s * 0.17)
+      const width = Math.min(j ? 0.437 : 0.49, h * 0.58, w * 0.28)
+      const height = width * (i % 4 === 3 ? 0.65 : i % 4 === 2 ? 0.91 : 1)
+      const x = s * (w * 0.5 - edge - width * 0.46 - j * width * 0.822)
+      const y = deck + height * 0.44,
+        z = d * (-0.098 + j * 0.146)
+      for (const g of makePillow(width, height, 0.21, 1 + i * 0.7, i % 4))
+        accent.add('velvet', 0xffffff, g, x, y, z, j ? -0.263 : -0.176, -s * 0.17, -s * (j ? -0.083 : 0.145))
     }
     if (o.blanket) throwCloth(accent, false)
-    accent.build()
+    finishCovers(accent)
   }
   foam(b)
 }

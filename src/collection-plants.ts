@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { footprint, inside } from './layout.js'
-import { Batch, detail, ivory, gold, tau, type Vec } from './collection-mesh.js'
+import { Batch, detail, ivory, gold, seedFor, tau, type Vec } from './collection-mesh.js'
 
 // Number of fronds, branch length, blade width, bow and point exponent.
 const profiles: Record<string, [number, number, number, number, number]> = {
@@ -21,6 +21,75 @@ const profiles: Record<string, [number, number, number, number, number]> = {
   banana: [14, 0.76, 0.213, 0.17, 0.57],
 }
 
+// A rough, recessed bed stays visible at every distance. The outer ring
+// overlaps the inner wall of the pot and darkens in the shade of its lip.
+function substrate(b: Batch, pot: number, top: number) {
+  const rand = seedFor('soil/' + b.o.id, b.lib.world.plan.seed)
+  const pos = [0, pot * 0.03, 0]
+  const colors = [0.64, 0.52, 0.46]
+  const indices = []
+  const sides = 20
+  for (let ring = 0; ring < 3; ring++) {
+    for (let i = 0; i < sides; i++) {
+      const a = ((i + ring * 0.36) * tau) / sides
+      const radius = pot * (ring === 2 ? 0.914 : 0.26 + 0.32 * ring + rand() * 0.09)
+      const height = pot * (0.008 + 0.024 * rand())
+      pos.push(Math.sin(a) * radius, height, Math.cos(a) * radius)
+      const value = (0.58 + rand() * 0.85) * (ring === 2 ? 0.36 : 1)
+      colors.push(value, value * (0.73 + rand() * 0.36), value * 0.81)
+      const j = 1 + ring * sides + i
+      const k = 1 + ring * sides + ((i + 1) % sides)
+      if (!ring) indices.push(0, j, k)
+      else indices.push(j - sides, j, k - sides, k - sides, j, k)
+    }
+  }
+  const soil = new T.BufferGeometry()
+  soil.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  soil.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  soil.setIndex(indices)
+  soil.computeVertexNormals()
+  b.add('plaster', 0x513927, soil, 0, top, 0)
+
+  // Scatter small clusters of bark, porous clay and pale perlite. Each
+  // cluster consumes one plant RNG sample, keeping the crown seed stable.
+  const chips = detail(b.parent, b.o, b.lib, 3)
+  for (let i = 0; i < 18; i++) {
+    const a = i * 2.39
+    const dist = pot * (0.29 + b.random() * 0.47)
+    for (let k = 0; k < 3; k++) {
+      const size = pot * (0.046 + rand() * 0.048) * (1 - 0.29 * k)
+      const flake = new T.OctahedronGeometry(1).scale(size, size * (k ? 0.62 : 0.33), size * (k ? 0.82 : 0.5))
+      const x = Math.sin(a) * dist + pot * (rand() - 0.5) * 0.13
+      const z = Math.cos(a) * dist + pot * (rand() - 0.5) * 0.13
+      const hue = k === 2 && rand() > 0.54 ? 0xb9a892 : k === 1 ? 0x815439 : 0x65402b
+      chips.add('plaster', hue, flake, x, top + pot * 0.021, z, 0, rand() * tau, (rand() - 0.5) * 0.42)
+    }
+  }
+  chips.build()
+}
+
+// A broad leaf grows from a tapered, sheathing stalk. Three open spans
+// share the crown material. The top ring meets the foot of the midrib.
+function petiole(crown: Batch, root: T.Vector3, x: number, y: number, z: number, radius: number) {
+  const stalk = new T.CylinderGeometry(radius * 0.53, radius, 1, 6, 3, true)
+  const p = stalk.attributes.position
+  const colors = []
+  const tint = new T.Color(0x779442)
+  for (let j = 0; j < p.count; j++) {
+    const t = p.getY(j) + 0.5
+    const lean = t * (0.32 + t * 0.68)
+    const shade = (0.43 + t * 0.69) * (1 + 0.18 * Math.cos((j * tau) / 6))
+    colors.push(tint.r * shade, tint.g * shade, tint.b * shade)
+    p.setXYZ(j, p.getX(j) + root.x + (x - root.x) * lean, t * y, p.getZ(j) + root.z + (z - root.z) * lean)
+  }
+  stalk.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  stalk.computeVertexNormals()
+  crown.add('leaf', 0xffffff, stalk)
+}
+
+// Concentrate the existing transverse segments around the central rib.
+const bladeSections = [-1, -0.83, -0.43, -0.048, 0, 0.048, 0.43, 0.83, 1]
+
 export function leafy(b: Batch) {
   const { w, h, d, o, lib, random: r } = b
   const name = o.asset!.slice(6)
@@ -32,12 +101,18 @@ export function leafy(b: Batch) {
   const pot = Math.min(w, d) * 0.465,
     high = Math.min(pot * 1.78, h * 0.308)
   const hue = o.color ?? (tree ? 0x655343 : spear ? 0xac6546 : small ? 0xb7af97 : 0xb09272)
-  // Outer section, rolled rim and return share the same root level as the stems.
+  // One continuous profile includes the saucer, foot and rolled edge.
+  // Default unglazed clay shares the matte grain of the planting bed.
   const top = high * 0.933
-  b.lathe(o.material ?? 'ceramic', hue, 0, 0.008, 0, pot, high, [
+  b.lathe(o.material ?? 'plaster', hue, 0, 0.002, 0, pot, high, [
     [0, 0],
-    [0.71, 0],
-    [0.759, 0.041],
+    [0.81, 0],
+    [0.89, 0.018],
+    [0.922, 0.064],
+    [0.88, 0.064],
+    [0.852, 0.029],
+    [0.718, 0.029],
+    [0.75, 0.078],
     [0.853, 0.36],
     [0.953, 0.881],
     [0.985, 0.912],
@@ -47,26 +122,7 @@ export function leafy(b: Batch) {
     [0.9, 0.951],
     [0.82, 0.81],
   ])
-  b.cylinder('ceramic', hue, 0, 0.012, 0, pot * 0.865, 0.019, pot * 0.92, 25)
-  b.cylinder('ceramic', 0x423221, 0, top - 0.004, 0, pot * 0.913, 0.023, pot * 0.906)
-  b.cylinder('ceramic', 0x865535, 0, high * 0.822, 0, pot * 0.95, 0.009)
-  const rocks = detail(b.parent, o, lib, 3)
-  for (let i = 0; i < 18; i++) {
-    const a = i * 2.39,
-      dist = pot * (0.277 + r() * 0.512)
-    rocks.sphere(
-      'ceramic',
-      i % 3 ? 0x776553 : 0xc8b7a3,
-      Math.sin(a) * dist,
-      top + 0.011,
-      Math.cos(a) * dist,
-      0.013,
-      0.008,
-      0.01,
-      5,
-    )
-  }
-  rocks.build()
+  substrate(b, pot, top)
   const pivot = new T.Group()
   b.parent.add(pivot)
   pivot.position.y = top
@@ -76,7 +132,7 @@ export function leafy(b: Batch) {
     fig = name === 'ficus',
     olive = name === 'olive'
   const trunkColor = tree ? (bamboo ? 0x808340 : 0x695032) : 0x53712c
-  const stemWidth = (tree && !bamboo ? 0.008 : 0.0048) * Math.min(1, h)
+  const stemWidth = (tree && !bamboo ? 0.008 : cut || name === 'monstera' ? 0.009 : 0.0058) * Math.min(1, h)
   const roots: Vec[][] = []
   const startAngle = r() * tau
   if (tree) {
@@ -123,16 +179,20 @@ export function leafy(b: Batch) {
   const baseColor = new T.Color(
     olive ? 0x737749 : bamboo ? 0x59682a : fig ? 0x385224 : spear ? 0x3e5e30 : 0x405e25,
   )
+  if (uprightBlade) baseColor.set(0x52773b)
   for (let i = 0; i < count; i++) {
     // Broad leaves emerge in a fan, tree leaves grow on off-axis forks.
-    const a = startAngle + (uprightBlade ? Math.PI * i + r() * 1.374 : i * 2.39996323 + r() * 0.49)
+    const a =
+      startAngle +
+      (uprightBlade ? Math.PI * i + Math.floor(i / 2) * 1.13 + r() * 0.43 : i * 2.39996323 + r() * 0.49)
     const spread = i / (count - 1),
       upright = 1 - spread
     const yaw = Math.sin(a),
       cos = Math.cos(a)
     const level = 1 - (fig ? 0.473 : bamboo ? 0.721 : tree ? 0.57 : uprightBlade ? 0.58 : 0.68) * spread
     const endY = rise * Math.min(0.999, level + (r() - 0.47) * 0.114)
-    const dist = span * (0.284 + 0.745 * Math.sqrt(spread)) * (0.766 + r() * 0.266)
+    const reach = uprightBlade ? 0.218 + 0.881 * Math.sqrt(spread) : 0.284 + 0.745 * Math.sqrt(spread)
+    const dist = span * reach * (0.766 + r() * 0.266)
     const len = rise * length * (0.415 + r() * 0.176)
     const baseY = spear ? 0 : Math.max(0, endY - len * (0.27 + 0.71 * upright))
     const from = tree
@@ -141,17 +201,23 @@ export function leafy(b: Batch) {
     const tipRadius = dist * (tree ? 0.4 + r() * 0.22 : spear ? 0.227 : cut ? 0.111 : 0.232 + r() * 0.16)
     const X = yaw * tipRadius,
       Z = cos * tipRadius
-    if (!spear) crown.rod('leaf', trunkColor, from.toArray(), [X, baseY, Z], stemWidth, stemWidth * 0.416, 5)
-    const rows = cut ? 20 : uprightBlade ? 14 : name === 'monstera' ? 18 : fig ? 8 : tree ? 6 : 11
+    if (uprightBlade) {
+      from.multiplyScalar(0.85 + spread * 0.88)
+      petiole(crown, from, X, baseY, Z, Math.min(h * 0.008, pot * 0.086) * (0.83 + spread * 0.31))
+    } else if (!spear) {
+      crown.rod('leaf', trunkColor, from.toArray(), [X, baseY, Z], stemWidth, stemWidth * 0.52, 5)
+    }
+    const rows = cut ? 20 : uprightBlade ? 13 : name === 'monstera' ? 18 : fig ? 8 : tree ? 6 : 11
     const cols = fig ? 4 : tree ? 2 : uprightBlade ? 8 : 4
     const geom = new T.PlaneGeometry(1, 1, cols, rows)
     const { position: p, uv } = geom.attributes
     const colors = []
     const bladeWidth = Math.min(width * h * ((uprightBlade ? 0.34 : 0.461) + r() * 0.189), span * 0.632)
     const curl = Math.sin(a * 7.7)
+    const arch = rise * drape * (0.191 + spread * 0.609)
     const tint = baseColor.clone().offsetHSL((r() - 0.5) * 0.045, (r() - 0.5) * 0.17, (r() - 0.4) * 0.058)
     for (let j = 0; j < p.count; j++) {
-      const u = uv.getX(j) * 2 - 1,
+      const u = uprightBlade ? bladeSections[j % (cols + 1)] : uv.getX(j) * 2 - 1,
         v = uv.getY(j)
       const ridge = 1 - Math.abs(u)
       let edge = Math.max(0.012, Math.pow(Math.max(0, Math.sin(v * Math.PI)), tip))
@@ -159,23 +225,41 @@ export function leafy(b: Batch) {
       if (name === 'monstera' && v < 0.8) edge *= Math.round(v * rows) % 3 === 1 ? 0.44 : 1
       if (fig) edge *= 0.714 + 0.285 * v + 0.153 * Math.cos(v * 10)
       if (bamboo) edge *= 1 - v * 0.57
-      if (uprightBlade && Math.abs(u) > 0.81 && Math.sin(v * 41 + a) > 0.89) edge *= 0.78
-      const lateral = u * bladeWidth * edge + curl * len * 0.13 * v * v
-      const rad = tipRadius + (dist - tipRadius) * v + 0.032 * h * ridge * Math.sin(v * Math.PI)
-      const sag = rise * drape * Math.sin(Math.PI * v) * (0.191 + spread * 0.609)
-      const bow = (tree ? 0.034 : 0) * rise * v ** 3
-      const y =
-        baseY +
-        (endY - baseY) * v +
-        sag -
-        bow +
-        bladeWidth * ((ridge - 0.6) * 0.46 + curl * u * v * 0.91) * edge
-      p.setXYZ(j, yaw * rad + cos * lateral, Math.min(rise, y), cos * rad - yaw * lateral)
       const vein = ridge > 0.98
+      const sag = arch * Math.sin(Math.PI * v)
+      const bow = (tree ? 0.034 : 0) * rise * v ** 3
+      let lateral = curl * len * 0.13 * v * v
+      let rad = tipRadius + (dist - tipRadius) * v
+      let y = baseY + (endY - baseY) * v + sag - bow
+      if (uprightBlade) {
+        // Rotate the blade about the tangent to the arch. The two sides
+        // cup towards the light, then roll separately towards their tips.
+        const slope = endY - baseY + arch * Math.PI * Math.cos(Math.PI * v)
+        const run = dist - tipRadius
+        const norm = Math.hypot(slope, run)
+        const twist = (0.4 + 0.57 * v) * curl + 0.19 * Math.sin(a + v * 5)
+        const ripple = Math.sin(v * 18 + a + u * 2.4)
+        const width = edge * bladeWidth * (0.91 + 0.055 * u * ripple)
+        const fold = Math.abs(u) * 0.26 + (vein ? 0.025 : 0) + u * u * (0.09 * ripple - 0.17 * v)
+        const offset = width * (fold * Math.cos(twist) + u * Math.sin(twist))
+        lateral += width * (u * Math.cos(twist) - fold * Math.sin(twist))
+        rad -= (offset * slope) / norm
+        y += (offset * run) / norm
+      } else {
+        lateral += u * bladeWidth * edge
+        rad += 0.032 * h * ridge * Math.sin(v * Math.PI)
+        y += bladeWidth * ((ridge - 0.6) * 0.46 + curl * u * v * 0.91) * edge
+      }
+      p.setXYZ(j, yaw * rad + cos * lateral, Math.min(rise, y), cos * rad - yaw * lateral)
       const lit =
-        (0.58 + 0.67 * v) * (vein ? 1.59 : 1) * (1.0 + 0.29 * u * curl) * (0.928 + 0.105 * Math.cos(v * 37))
+        (0.66 + 0.6 * v) * (vein ? 1.59 : 1) * (1 + 0.24 * u * curl) * (0.928 + 0.105 * Math.cos(v * 37))
       const stripe = (name === 'calathea' || name === 'sansevieria') && Math.abs(u) > 0.83
-      colors.push(tint.r * lit * (stripe ? 2 : 1), tint.g * lit * (stripe ? 1.69 : 1), tint.b * lit)
+      const goldEdge = uprightBlade ? (vein ? 0.76 : 0.25 * u * u + spread * v ** 8) : 0
+      colors.push(
+        tint.r * lit * (stripe ? 2 : 1 + goldEdge),
+        tint.g * lit * (stripe ? 1.69 : 1 + goldEdge * 0.24),
+        tint.b * lit,
+      )
       uv.setXY(j, u * 0.5 + 0.5, v)
     }
     geom.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
@@ -244,13 +328,19 @@ export function leafy(b: Batch) {
       })
     }
     function bend(v: number, k: 0 | 1, y: number) {
-      let allowed = Infinity
+      let left = Infinity,
+        right = Infinity
       for (const edge of limits) {
-        if (edge.axis !== k || v * edge.sign <= 0) continue
+        if (edge.axis !== k) continue
         const overhead = Math.max(0, top + y - edge.height - 0.113)
-        allowed = Math.min(allowed, edge.reach + overhead * 0.93)
+        const reach = edge.reach + overhead * 0.93
+        if (edge.sign < 0) left = Math.min(left, reach)
+        if (edge.sign > 0) right = Math.min(right, reach)
       }
-      const max = Math.max(0.041, allowed - (y + 0.13) * sway)
+      // A fan by a curtain grows out into the room. Keep its roots fixed
+      // and leave clearance for the entire crown, including the sway arc.
+      if (uprightBlade) v += (Math.min(span, right) - Math.min(span, left)) * 0.47 * (y / rise)
+      const max = Math.max(0.041, (v < 0 ? left : right) - (y + 0.13) * sway)
       return Math.abs(v) < max * 0.59
         ? v
         : Math.sign(v) * max * (0.59 + 0.41 * Math.tanh((Math.abs(v) / max - 0.59) / 0.41))

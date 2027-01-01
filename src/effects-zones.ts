@@ -91,6 +91,7 @@ export function zoneCache(world: World, shared: Record<string, T.IUniform>, pack
       .lerp(new T.Color(1, 1, 1), 0.43)
     const zone = {
       loftScale: { value: world.plan.style === 'residence' ? 0.79 : 1 },
+      loftCeiling: { value: world.plan.height },
       loftRoom: { value: new T.Vector4(...room.at, ...room.size) },
       loftField: { value: field.texture },
       loftReturn: { value: bounce },

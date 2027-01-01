@@ -59,17 +59,19 @@ function coldStore(root: T.Group, s: Station) {
   const interior = new T.Group()
   root.add(interior)
   const storage = parts(interior, 0.38, 0.07)
-  body.box(0, h * 0.48, -d * 0.458, w * 0.964, h * 0.91, d * 0.082, '#bbbdb9')
+  // The full-height sides wrap the cap, plinth and inset back. Overlapping
+  // coplanar outer faces used to flicker at the ends of the cabinet.
+  body.box(0, h * 0.565, -d * 0.457, w * 0.893, h * 0.61, d * 0.082, '#bbbdb9')
   body.box(0, h * 0.024, 0, w * 0.95, h * 0.048, d * 0.88, ink)
-  body.box(0, h * 0.934, -d * 0.072, w, h * 0.128, d * 0.856, s.o.color ?? '#79817e', 0.015)
-  body.box(0, h * 0.15, -d * 0.072, w, h * 0.22, d * 0.856, s.o.color ?? '#79817e', 0.015)
+  body.box(0, h * 0.934, -d * 0.072, w * 0.899, h * 0.128, d * 0.848, s.o.color ?? '#79817e', 0.015)
+  body.box(0, h * 0.15, -d * 0.072, w * 0.899, h * 0.22, d * 0.848, s.o.color ?? '#79817e', 0.015)
   for (const side of [-1, 1]) {
     body.box(
       side * w * 0.473,
-      h * 0.55,
+      h * 0.519,
       -d * 0.072,
       w * 0.054,
-      h * 0.865,
+      h * 0.958,
       d * 0.856,
       s.o.color ?? '#616864',
       0.009,
@@ -144,8 +146,17 @@ function coldStore(root: T.Group, s: Station) {
           )
     }
   }
-  body.finish()
-  storage.finish()
+  // Override the inherited wooden cabinet grain, including both moving
+  // doors. Keep the enamel diffuse and give the steel its brushed finish.
+  const brushed = (panel: ReturnType<typeof body.finish>) => {
+    if (!panel) return
+    const { roughness, metalness } = panel.material
+    panel.userData.surface = 'brass'
+    panel.material.userData.finish = { pattern: 'brass', period: 0.18, roughness, metalness }
+  }
+  brushed(body.finish())
+  const lining = storage.finish()
+  if (lining) lining.userData.surface = 'glaze'
   const light = new T.MeshBasicMaterial({ color: new T.Color(1.48, 1.56, 1.72) })
   plane(interior, 0.62 * w, 0.015 * h, 0, 0.852 * h, 0.17 * d, light).rotation.x = 0.67
   const hinges = [-1, 1].map((side) => {
@@ -173,7 +184,7 @@ function coldStore(root: T.Group, s: Station) {
       for (let i = 0; i < 4; i++)
         door.box(x + (i - 1.5) * 0.021 * w, 0.79 * h, 0.053 * d, w * 0.012, h * 0.012, 0.004, '#d1ede9')
     }
-    door.finish()
+    brushed(door.finish())
     return { leaf, side }
   })
   return () => {
