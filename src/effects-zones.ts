@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { finishTile, type FinishPack } from './pack-finishes.js'
-import { bakeZone, finishes, type Finish, type Aperture } from './effects-bake.js'
+import { bakeZone, patinaMap, finishes, type Finish, type Aperture } from './effects-bake.js'
 import { prepareSurface } from './effects-surface.js'
 import { inside } from './layout.js'
 import type { EffectSettings } from './effects.js'
@@ -53,6 +53,7 @@ interface Surface {
  * surface and source material. The original remains owned by release(scene). */
 export function zoneCache(world: World, shared: Record<string, T.IUniform>, pack?: FinishPack) {
   const surfaces: Surface[] = []
+  let patina: T.DataTexture | undefined
   const resources = new Map<Finish, T.IUniform<T.DataTexture>>()
   const tiles = new Map<string, T.DataTexture>()
   const lights: Array<{ lamp: T.PointLight; distance: number }> = []
@@ -111,7 +112,12 @@ export function zoneCache(world: World, shared: Record<string, T.IUniform>, pack
         const material = base.clone()
         if (!resources.has(finish)) resources.set(finish, { value: tile(finish) })
         const loftDetail = resources.get(finish)!
-        prepareSurface(material, finish, kind === 'floor', { ...shared, ...zone, loftDetail })
+        prepareSurface(material, finish, kind === 'floor', {
+          ...shared,
+          ...zone,
+          loftDetail,
+          loftPatina: { value: (patina ??= patinaMap()) },
+        })
         materials.set(key, material)
       }
       mesh.material = materials.get(key)!
@@ -151,6 +157,8 @@ export function zoneCache(world: World, shared: Record<string, T.IUniform>, pack
     active.clear()
     for (const { value } of resources.values()) value.dispose()
     resources.clear()
+    patina?.dispose()
+    patina = undefined
     tiles.clear()
   }
   function update(eye: T.Vector3, sun: T.Vector3, settings: EffectSettings) {
@@ -203,8 +211,11 @@ export function zoneCache(world: World, shared: Record<string, T.IUniform>, pack
     for (const source of lights) {
       source.lamp.getWorldPosition(point)
       const sameRoom = current && inside([point.x, point.z], current)
-      source.distance =
-        point.distanceToSquared(eye) + (source.lamp.intensity ? 0 : 1e9) + (sameRoom ? 0 : 1e6)
+      const d2 = point.distanceToSquared(eye)
+      // Reserve no extra light variants for small flames. When distant
+      // they yield their slot to a fixture with a larger area of influence.
+      const cost = source.lamp.userData.loftCandle ? d2 * 1.65 : d2
+      source.distance = cost + (source.lamp.intensity ? 0 : 1e9) + (sameRoom ? 0 : 1e6)
     }
     lights.sort((a, b) => a.distance - b.distance)
     lights.forEach((source, i) => {

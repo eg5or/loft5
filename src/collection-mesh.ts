@@ -45,6 +45,51 @@ export class Library {
   }
 }
 
+// One shared bevel stencil. Dimensions move the eight corner centres;
+// the normal and the winding at each sample are independent of radius.
+// UVs in this batch are projected in metres, so the six face boundaries
+// need no duplicates. Keep the full set of triangles and hard edges.
+function bevelStencil() {
+  const box = new RoundedBoxGeometry(1, 1, 1, 1, 0.1)
+  const { position, normal } = box.attributes
+  const samples: number[] = []
+  const index: number[] = []
+  const seen = new Map<string, number>()
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      y = position.getY(i),
+      z = position.getZ(i)
+    const key = x + '/' + y + '/' + z
+    if (!seen.has(key)) {
+      seen.set(key, seen.size)
+      samples.push(Math.sign(x), Math.sign(y), Math.sign(z), normal.getX(i), normal.getY(i), normal.getZ(i))
+    }
+    index.push(seen.get(key)!)
+  }
+  box.dispose()
+  return { samples, index }
+}
+const bevel = bevelStencil()
+function rounded(w: number, h: number, d: number, r: number) {
+  const count = bevel.samples.length / 6
+  const xyz = new Float32Array(count * 3),
+    normal = new Float32Array(count * 3)
+  const axes = [w * 0.5 - r, h * 0.5 - r, d * 0.5 - r]
+  for (let i = 0; i < count; i++) {
+    for (let k = 0; k < 3; k++) {
+      const n = bevel.samples[6 * i + k + 3]
+      xyz[3 * i + k] = bevel.samples[6 * i + k] * axes[k] + n * r
+      normal[3 * i + k] = n
+    }
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.BufferAttribute(xyz, 3))
+  geo.setAttribute('normal', new T.BufferAttribute(normal, 3))
+  geo.setAttribute('uv', new T.BufferAttribute(new Float32Array(count * 2), 2))
+  geo.setIndex(bevel.index)
+  return geo
+}
+
 // Bake local positions, tints and UVs once per finish. A bookcase with hundreds
 // of spines or a whole crown of leaves needs just one draw per finish.
 type Buffers = { p: number[]; n: number[]; uv: number[]; c: number[]; idx: number[] }
@@ -115,9 +160,7 @@ export class Batch {
     ry = 0,
     rz = 0,
   ) {
-    const geo = r
-      ? new RoundedBoxGeometry(w, h, d, 1, Math.min(w * 0.46, h * 0.46, d * 0.46, r))
-      : new T.BoxGeometry(w, h, d)
+    const geo = r ? rounded(w, h, d, Math.min(w * 0.46, h * 0.46, d * 0.46, r)) : new T.BoxGeometry(w, h, d)
     const { position: p, normal: n, uv } = geo.attributes
     for (let i = 0; i < p.count; i++) {
       const a = Math.abs(n.getX(i)),

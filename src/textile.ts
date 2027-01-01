@@ -39,13 +39,17 @@ function cover(panel: number, x: number, y: number) {
 function weave() {
   const rgba = new Uint8ClampedArray(512 * 256 * 4)
   const yarns = Array.from({ length: 512 }, (_, i) => yarn(i))
+  // Uneven dye uptake belongs to a strand, rather than a single pixel.
+  const slub = Array.from({ length: 512 }, (_, i) =>
+    0.038 * Math.sin(i * 19.713) + 0.027 * Math.sin(i * 0.63) + 0.019 * Math.cos(i * 0.246))
   let seed = 1219,
     index = 0
   for (let y = 0; y < 256; y++) {
     for (let x = 0; x < 512; x++) {
       seed = (Math.imul(seed, 1664525) + 1013904223) | 0
       const twill = (x + (y & 8 ? y : -y)) & 3
-      const fibre = 0.96 + 0.11 * (seed / 0x80000000) + (twill === 0 ? 0.11 : -0.035)
+      const strand = twill < 2 ? slub[y] : slub[x]
+      const fibre = 0.965 + strand + 0.093 * (seed / 0x80000000) + (twill === 0 ? 0.109 : -0.035)
       const weft = x < 256 ? cover((x >> 7) + 2 * (y >> 7), x & 127, y & 127) : yarns[2 * y]
       const warp = x < 256 ? weft : yarns[x]
       const f = twill < 2 ? 0.71 : 0.29
@@ -69,7 +73,8 @@ function weave() {
 // Isolate the pattern from the library's plain velvet and wool. Both
 // accent draws use the same texture, disposed once by release(scene).
 export function finishCovers(batch: Batch) {
-  for (const mesh of batch.build().values()) {
+  const meshes = [...batch.build().values()]
+  for (const mesh of meshes) {
     let map = fabrics.get(batch.lib)
     if (!map) {
       map = weave()
@@ -78,6 +83,7 @@ export function finishCovers(batch: Batch) {
     mesh.material = mesh.material.clone()
     mesh.material.map = map
   }
+  return meshes
 }
 
 export function printCover(geo: T.BufferGeometry, panel: number, cord: boolean) {

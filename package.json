@@ -1,6 +1,6 @@
 {
   "name": "loft5",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "First-person 3D spaces from compact floor plans, built for agents and browsers.",
   "type": "module",
   "private": true,

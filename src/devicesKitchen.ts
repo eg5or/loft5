@@ -4,6 +4,7 @@ import type { Loose } from './furniture.js'
 import { supportAt, type Thing } from './devicesState.js'
 import { liquid, outflow } from './devicesFluid.js'
 import { spillTrail, type ReceivePour } from './devicesSpill.js'
+import { mugSteam } from './steam.js'
 
 function vessel(p: Loose, g: T.Group, state: Thing) {
   const [w, h, d] = p.size,
@@ -76,7 +77,7 @@ function vessel(p: Loose, g: T.Group, state: Thing) {
     rest: 0,
   }
 }
-type Cup = ReturnType<typeof vessel>
+export type Cup = ReturnType<typeof vessel>
 
 // Integrate the crossing of a falling parcel with the receiver's actual mouth.
 // A partial fill returns the remainder to the free jet, including its momentum.
@@ -126,7 +127,9 @@ export function kitchen(scene: T.Scene, w: World, groups: Map<string, T.Group>, 
     if (state?.capacity && group) cups.push(vessel(p, group, state))
   }
   if (!cups.length) return
-  const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  const motion = typeof matchMedia === 'undefined' ? undefined : matchMedia('(prefers-reduced-motion: reduce)')
+  const reduced = motion?.matches ?? false
+  const steam = mugSteam(scene, cups)
   const floor = (x: number, y: number, z: number) => supportAt(w, x, y, z)
   const trail = spillTrail(scene, undefined, reduced, floor)
   const receivers = cups.map((c) => catchPour(cups, c, w.dirty))
@@ -151,7 +154,7 @@ export function kitchen(scene: T.Scene, w: World, groups: Map<string, T.Group>, 
         patches.push({ x, y: a.floor, z, ml: a.ml, color: a.color.getHex(), water: a.clear, life })
     }
   }
-  function update(dt: number) {
+  function update(dt: number, camera?: T.Camera, volume = true) {
     let pouring = false
     timing = Math.max(0, timing - dt)
     for (let i = 0; i < cups.length; i++) {
@@ -210,6 +213,7 @@ export function kitchen(scene: T.Scene, w: World, groups: Map<string, T.Group>, 
     }
     const active = pouring || trail.active
     trail.update(dt, 1)
+    steam?.update(dt, camera, volume && !motion?.matches)
     // Persist only settled patches and current levels; transient droplets are GPU decoration.
     wetElapsed += dt
     if (active || wasActive || (wetElapsed > 1 && patches.length)) {
@@ -225,5 +229,9 @@ export function kitchen(scene: T.Scene, w: World, groups: Map<string, T.Group>, 
     prevRevision = w.revision
     wasActive = active
   }
-  return { update, wet: trail.wet, dispose: trail.dispose }
+  function dispose() {
+    steam?.dispose()
+    trail.dispose()
+  }
+  return { update, wet: trail.wet, dispose }
 }

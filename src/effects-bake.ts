@@ -126,15 +126,15 @@ export function bakeZone(room: Room, items: Furniture[], panes: Aperture[], dens
 
 export const finishes = {
   // Tile pitch in metres, mean roughness, metalness, slope strength.
-  stone: [.72,.53,0,.074],
-  marble: [1.45,.24,0,.031],
-  brick: [.52,.83,0,.20],
-  glass: [.32,.08,.08,.006],
-  glaze: [.23,.33,.01,.036],
-  leather: [.085,.46,0,.17],
-  boucle: [.24,.90,0,.34],
-  paper: [.09,.87,0,.095],
-  leaf: [.14,.53,0,.10],
+  stone: [0.72, 0.53, 0, 0.074],
+  marble: [1.45, 0.24, 0, 0.031],
+  brick: [0.52, 0.83, 0, 0.2],
+  glass: [0.32, 0.08, 0.08, 0.006],
+  glaze: [0.23, 0.33, 0.01, 0.036],
+  leather: [0.085, 0.46, 0, 0.17],
+  boucle: [0.24, 0.9, 0, 0.34],
+  paper: [0.09, 0.87, 0, 0.095],
+  leaf: [0.14, 0.53, 0, 0.1],
   floor: [3.6, 0.39, 0, 0.095],
   tile: [0.6, 0.27, 0, 0.085],
   concrete: [1.2, 0.76, 0, 0.19],
@@ -145,23 +145,108 @@ export const finishes = {
 } as const
 export type Finish = keyof typeof finishes
 
-// A shared, immutable age field removes repeated transcendental operations on first
-// entry. Keep only the two runtime tile sizes, never arbitrary authoring resolutions.
-const ageFields = new Map<number, Float64Array>()
-function ageField(n: number) {
-  if (n !== 128 && n !== 192) return
-  const cached = ageFields.get(n)
-  if (cached) return cached
-  const data = new Float64Array(n * n)
+// Smooth seeded lattices whose opposite edges meet. Interpolation is
+// separable: do the vertical interpolation once per lattice column per row.
+function field(n: number, columns: number, rows: number, seed: number) {
+  const values = new Float32Array(columns * rows)
+  const data = new Float32Array(n * n)
+  const column = new Float32Array(columns + 1)
+  const left = new Uint16Array(n)
+  const fraction = new Float32Array(n)
+  for (let i = 0; i < values.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    values[i] = seed / 2147483648 - 1
+  }
+  for (let i = 0; i < n; i++) {
+    const x = (i * columns) / n
+    left[i] = Math.floor(x)
+    const f = x - left[i]
+    fraction[i] = f * f * (3 - 2 * f)
+  }
   for (let j = 0; j < n; j++) {
-    const v = Math.PI * 2 * (j / n)
-    for (let i = 0; i < n; i++) {
-      const u = Math.PI * 2 * (i / n)
-      data[j * n + i] = Math.sin(3 * u + 2 * v) * Math.cos(5 * v - Math.sin(2 * u))
+    const y = (j * rows) / n,
+      v = Math.floor(y),
+      f = y - v,
+      t = f * f * (3 - 2 * f)
+    const a = columns * v,
+      b = columns * ((v + 1) % rows)
+    for (let i = 0; i < columns; i++) column[i] = values[a + i] * (1 - t) + values[b + i] * t
+    column[columns] = column[0]
+    for (let x = 0; x < n; x++) {
+      const i = left[x]
+      data[j * n + x] = column[i] + fraction[x] * (column[i + 1] - column[i])
     }
   }
-  ageFields.set(n, data)
   return data
+}
+
+// Cache only two shared CPU noise fields. Floors use their own scale and
+// temporary workspace. Neither authored maps nor project seeds are retained.
+const agesBySize = new Map<number, Float32Array>()
+function ageField(n: number) {
+  const cached = agesBySize.get(n)
+  if (cached) return cached
+  const values = field(n, 5, 4, 721319)
+  const medium = field(n, 13, 16, 134821),
+    fine = field(n, 37, 29, 31827)
+  for (let i = 0; i < values.length; i++) values[i] = 0.77 * values[i] + 0.37 * medium[i] + 0.16 * fine[i]
+  if (n === 128 || n === 192) agesBySize.set(n, values)
+  return values
+}
+
+// One packed, mipmapped material mask per renderer. The four channels
+// carry broad colour change, grain, polishing and isolated fine abrasions.
+// The physical period differs from every base finish in the catalogue.
+export function patinaMap() {
+  const n = 256
+  const bytes = new Uint8Array(n * n * 4)
+  const broad = ageField(n),
+    streak = field(n, 6, 79, 817331),
+    wear = field(n, 9, 13, 83421),
+    pores = field(n, 68, 67, 39421)
+  for (let i = 0; i < broad.length; i++) {
+    bytes[4 * i] = byte(0.5 + 0.51 * broad[i] + 0.12 * pores[i])
+    bytes[4 * i + 1] = byte(0.5 + 0.36 * streak[i] + 0.17 * pores[i])
+    bytes[4 * i + 2] = byte(0.5 + 0.41 * wear[i] + 0.16 * pores[i])
+  }
+  let seed = 414527
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  for (let group = 0; group < 66; group++) {
+    const x = n * random(),
+      y = n * random(),
+      angle = (random() - 0.5) * Math.PI
+    for (let mark = 0; mark < 3; mark++) {
+      const phase = angle + (random() - 0.5) * 0.24
+      const dx = Math.cos(phase),
+        dy = Math.sin(phase),
+        len = 2 + Math.floor(random() ** 3 * 23)
+      for (let j = 0; j < len; j++) {
+        const a = Math.round(x + dx * j + dy * mark * 1.9) & 255
+        const b = Math.round(y + dy * j - dx * mark * 1.9) & 255
+        bytes[(a + b * n) * 4 + 3] = byte((0.47 + 0.53 * random()) * Math.sin((Math.PI * (j + 0.5)) / len))
+      }
+    }
+  }
+  const texture = detailTexture('wood', n, bytes)
+  texture.name = 'loft5/patina'
+  texture.anisotropy = 1
+  return texture
+}
+
+// Wrap the sites once in a padded grid. Each texel can then visit
+// a flat three-by-three neighbourhood without nine modulus operations.
+function leatherSites(cells: number, random: () => number) {
+  const n = cells + 4
+  const offsets = Float32Array.from({ length: cells * cells * 2 }, random)
+  const sites = new Float32Array(n * n * 2)
+  for (let y = -2; y < cells + 2; y++)
+    for (let x = -2; x < cells + 2; x++) {
+      const i = 2 * ((y + 2) * n + x + 2),
+        j = 2 * (((y + cells) % cells) * cells + ((x + cells) % cells))
+      sites[i] = x + 0.1 + offsets[j] * 0.8
+      sites[i + 1] = y + 0.1 + offsets[j + 1] * 0.8
+    }
+  return sites
 }
 
 /** A tile encodes linear albedo variation, roughness and a two-channel slope.
@@ -169,10 +254,16 @@ function ageField(n: number) {
 export function finishMap(kind: Finish, n: number) {
   const data = new Uint8Array(n * n * 4)
   const ages = ageField(n)
+  const fibreField =
+    kind === 'floor' || kind === 'wood' ? field(n, 6, Math.floor(n * 0.66), 79463) : undefined
   const heights = new Float32Array(n * n)
   let seed = 7293
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
   const grain = Array.from({ length: n }, random)
+  // The distance between the closest two pores forms an irregular,
+  // seamless grain network. Only needed while baking leather.
+  const cells = 22
+  const sites = kind === 'leather' ? leatherSites(cells, random) : undefined
   const tau = Math.PI * 2
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
@@ -182,36 +273,45 @@ export function finishMap(kind: Finish, n: number) {
         u = tau * x,
         v = tau * y
       const dust = random() - 0.5
-      const age = ages ? ages[k] : Math.sin(3 * u + 2 * v) * Math.cos(5 * v - Math.sin(2 * u))
+      const age = ages[k],
+        fleck = ages[(n - 1 - i) * n + j]
       let albedo = 0.93,
         rough = finishes[kind][1] as number,
         height = dust * 0.33
       if (kind === 'wood' || kind === 'floor') {
-        // Interleave bands and open pores in the existing tile. Integer
-        // angular periods wrap across both seams, including the end grain.
-        const warp = 1.85 * Math.sin(u + 3 * v) + .71 * Math.cos(2 * u - 5 * v) + age * .44
-        const ring = 12 * v + warp + 1.17 * Math.cos(v * 3 - Math.sin(u))
-        const band = .5 + .5 * Math.sin(ring)
+        // Cut the planks from different parts of the log. Curved grain
+        // changes at each end joint instead of continuing onto the next board.
+        const plank = kind === 'floor'
+        const row = Math.floor(y * 18)
+        const board = 2 * x + (row % 3) / 3
+        const tone = plank ? grain[(row * 2 + (Math.floor(board) % 2)) % n] - 0.5 : 0
+        const warp = 1.53 * Math.sin(u + 3 * v + tone * 6) + 0.77 * Math.cos(2 * u - 4 * v) + age * 1.35
+        const ring = (plank ? 34 : 10) * v + warp + 1.28 * Math.cos(v * 3 - Math.sin(u)) + 15 * tone
+        const band = 0.5 + 0.5 * Math.sin(ring)
         const latewood = band * band * band * band
-        const vein = Math.sin(41 * v + 1.85 * warp + 1.46 * latewood)
-        const fibre = grain[Math.floor(j + warp + n) % n] - .5
-        const pores = Math.max(0, .49 * vein - dust - .57)
-        height += fibre * .21 + vein * .11 - pores * .36
-        albedo += .043 + .069 * vein + .145 * fibre + .096 * dust - .163 * latewood - .22 * pores
-        rough += fibre * .08 - vein * .031 + age * .047 + pores * .32
-        if (kind === 'floor') {
-          // 1.8 × 0.2 m staggered planks with recessed joints.
-          const row = Math.floor(y * 18),
-            board = 2 * x + (row % 3) / 3
+        const vein = Math.sin((plank ? 86 : 39) * v + 1.68 * warp + 1.35 * latewood + 24 * tone)
+        const offset = (Math.floor(j + warp + 3 * tone) + n * 8) % n
+        const fibre = fibreField![offset * n + i]
+        const pores = Math.max(0, 0.41 * vein - dust - 0.48)
+        height += fibre * 0.23 + vein * 0.12 - pores * 0.33
+        albedo +=
+          0.035 +
+          0.067 * vein +
+          0.132 * fibre +
+          0.096 * dust -
+          0.185 * latewood -
+          0.31 * pores +
+          0.073 * fleck
+        rough += fibre * 0.07 - vein * 0.057 + age * 0.061 + pores * 0.32
+        if (plank) {
           const joint = Math.min(
             Math.abs(18 * y - Math.round(18 * y)) * 0.2,
             Math.abs(board - Math.round(board)) * 1.8,
           )
           const recess = Math.max(0, 1 - (joint * n) / 3.6)
-          const tint = grain[2 * row + (Math.floor(board) % 2)] - 0.5
-          albedo += tint * 0.36 - 0.32 * recess
-          height -= recess * 0.85
-          rough += recess * 0.19 + tint * .09
+          albedo += tone * 0.39 - 0.38 * recess
+          height -= recess * 0.81
+          rough += recess * 0.18 + tone * 0.13 - 0.033
         }
       } else if (kind === 'tile') {
         const grout = Math.max(0, 1 - Math.min(x, y, 1 - x, 1 - y) / 0.008)
@@ -222,52 +322,86 @@ export function finishMap(kind: Finish, n: number) {
         const pit = Math.max(0, 0.045 - random()) * 14
         height -= pit
         albedo += 0.16 * dust + 0.07 * age - 0.48 * pit
-      } else if(kind==='stone'||kind==='marble'){
-        const vein=2*u+3*v+2*Math.sin(u+v)+.53*Math.cos(3*u-4*v)+.19*age
-        const stripe=Math.pow(Math.max(0,Math.cos(vein)),28)
-        const pocket=kind==='stone'?Math.max(0,.06-random())*8:0
-        height=height*.19-.05*stripe-pocket
-        albedo+=.035*age-.13*stripe-.44*pocket+.035*dust
-        rough+=pocket+.08*stripe
-      } else if(kind==='brick'){
-        const row=Math.floor(8*y), bed=2*x+.5*(row%2)
-        const joint=Math.min(Math.abs(8*y-Math.round(8*y)),Math.abs(bed-Math.round(bed))*4)
-        const mortar=1-T.MathUtils.smoothstep(joint,.045,.115)
-        albedo+=.13*grain[row*3+Math.floor(bed)]-.15*age+.19*mortar+.17*dust
-        height+=.2*age-mortar*.85
-      } else if(kind==='glass'||kind==='glaze'){
-        const fleck=kind==='glaze'?Math.max(0,.014-random())*16:0
-        height=height*.1+.025*age-fleck
-        albedo+=.04*dust-fleck
-        rough+=.04*age+fleck
-      } else if(kind==='boucle'||kind==='leather'){
-        const loops=Math.sin(26*u+age*7+Math.sin(7*v))*Math.cos(24*v+Math.sin(8*u))
-        const relief=kind==='boucle'?loops*.49+random()*.35:-Math.pow(Math.abs(loops),2)*.34
-        height+=relief
-        albedo+=.26*relief+.13*dust
-        rough+=.11*relief
-      } else if(kind==='leaf'){
-        const rib=Math.pow(.5+.5*Math.cos(21*v+5*Math.sin(u)),9)
-        height=.09*dust+rib*.3
-        albedo+=.135*rib+.14*age
-      } else if(kind==='paper'){
-        height*=.28
-        albedo+=.11*dust+.035*grain[j]
+      } else if (kind === 'stone' || kind === 'marble') {
+        const line = Math.abs(age + 0.08 * fleck + 0.026 * dust)
+        const stripe = 1 - T.MathUtils.smoothstep(line, 0.005, 0.054)
+        const plume = 1 - T.MathUtils.smoothstep(Math.abs(line - 0.14), 0.0, 0.07)
+        const pocket = kind === 'stone' ? Math.max(0, 0.06 - random()) * 8 : 0
+        height = height * 0.19 - 0.057 * stripe - pocket
+        albedo += 0.068 * age - 0.25 * stripe - 0.095 * plume - 0.44 * pocket + 0.035 * dust
+        rough += pocket + 0.08 * stripe + 0.037 * age
+      } else if (kind === 'brick') {
+        const row = Math.floor(8 * y),
+          bed = 2 * x + 0.5 * (row % 2)
+        const joint = Math.min(Math.abs(8 * y - Math.round(8 * y)), Math.abs(bed - Math.round(bed)) * 4)
+        const mortar = 1 - T.MathUtils.smoothstep(joint, 0.045, 0.115)
+        albedo += 0.13 * grain[row * 3 + Math.floor(bed)] - 0.15 * age + 0.19 * mortar + 0.17 * dust
+        height += 0.2 * age - mortar * 0.85
+      } else if (kind === 'glass' || kind === 'glaze') {
+        const fleck = kind === 'glaze' ? Math.max(0, 0.014 - random()) * 16 : 0
+        height = height * 0.1 + 0.025 * age - fleck
+        albedo += 0.04 * dust - fleck
+        rough += 0.04 * age + fleck
+      } else if (kind === 'leather') {
+        const s = x * cells + age * 0.33,
+          t = y * cells + fleck * 0.42
+        let first = 4,
+          second = 4
+        const origin = 2 * ((Math.floor(t) + 1) * (cells + 4) + Math.floor(s) + 1)
+        for (let v = origin; v <= origin + 4 * (cells + 4); v += 2 * (cells + 4)) {
+          for (let l = v; l < v + 6; l += 2) {
+            const a = sites![l] - s,
+              b = sites![l + 1] - t
+            const d = a * a + b * b
+            if (d < first) {
+              second = first
+              first = d
+            } else if (d < second) second = d
+          }
+        }
+        const seam = 1 - T.MathUtils.smoothstep(second - first, 0, 0.24)
+        const crease = Math.max(0, 1 - Math.abs(age + 0.18 * fleck) * 12)
+        height = 0.22 * dust - 0.32 * seam - 0.25 * crease
+        albedo += 0.12 * age + 0.08 * dust - 0.092 * seam - 0.12 * crease
+        rough += 0.08 * seam + 0.1 * crease - 0.07 * age
+      } else if (kind === 'boucle') {
+        const loops =
+          Math.sin(26 * u + age * 7 + Math.sin(7 * v)) * Math.cos(24 * v + Math.sin(8 * u) + fleck * 5)
+        const relief = loops * 0.49 + random() * 0.35
+        height += relief
+        albedo += 0.26 * relief + 0.13 * dust
+        rough += 0.11 * relief
+      } else if (kind === 'leaf') {
+        // The midrib branches towards the tip. Offset the two ranks and
+        // narrow the veins near the edge where they turn into the margin.
+        const span = Math.abs(2 * x - 1)
+        const branch = 14 * y - 2.7 * span - 0.9 * span * span + 0.14 * age + (x < 0.5 ? 0.24 : 0)
+        const side = 1 - T.MathUtils.smoothstep(Math.abs(branch - Math.round(branch)), 0.0, 0.102)
+        const rib = 1 - T.MathUtils.smoothstep(span, 0.003, 0.039 - 0.024 * y)
+        const tissue = 0.5 + 0.5 * Math.cos(tau * (branch * 5 + 0.38 * fleck))
+        const dry = T.MathUtils.smoothstep(span + 0.14 * age + 0.03 * dust, 0.945, 1.1)
+        const line = (1 - 0.63 * span) * side
+        height = 0.079 * dust + rib * 0.52 + line * 0.25 + 0.058 * tissue
+        albedo += 0.32 * rib + 0.24 * line + 0.06 * tissue + 0.102 * age - 0.25 * dry
+        rough += 0.13 * line - 0.12 * rib + 0.18 * dry
+      } else if (kind === 'paper') {
+        height *= 0.28
+        albedo += 0.11 * dust + 0.035 * grain[j]
       } else if (kind === 'fabric') {
         const thread = Math.sin(38 * u) * Math.sin(38 * v)
         albedo += thread * 0.1 + dust * 0.2
         height += thread * 0.45
       } else if (kind === 'brass') {
-        const scratch = grain[j] - 0.5
+        const scratch = (grain[j] - 0.5) * 0.84 + age * 0.22
         height += 0.18 * scratch
         const tarnish = Math.max(0, age - 0.17)
         albedo += 0.18 * scratch - 0.31 * tarnish
         rough += 0.23 * tarnish + 0.24 * scratch
       } else if (kind === 'plaster') {
-        const pits = Math.max(0, -dust - .43) * 2.5
+        const pits = Math.max(0, -dust - 0.43) * 2.5
         height -= pits
-        albedo += .103 * dust - pits
-        rough += .06 * dust
+        albedo += 0.13 * dust - pits + 0.036 * fleck
+        rough += 0.06 * dust
       } else albedo += 0.1 * dust
       data[k * 4] = byte((albedo + (kind === 'plaster' ? 0.006 : 0.026) * age) / 1.2)
       data[k * 4 + 1] = byte(rough + 0.056 * age + 0.06 * dust)

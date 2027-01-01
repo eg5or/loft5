@@ -16,7 +16,7 @@ import {
 } from './collection-mesh.js'
 import { inside } from './layout.js'
 import { rug, wallOffset } from './collection-room.js'
-import { onTop, offset } from './furniture.js'
+import { fixture, posFree, stillLife } from './still-life.js'
 
 const earthen = [
   [0, 0],
@@ -57,6 +57,7 @@ function readingLight(b: Batch) {
   const room = world.plan.rooms.find((r) => inside(b.o.at, r))
   const circuit = room && world.plan.objects.find((o) => o.type === 'lamp' && inside(o.at, room))
   if (!circuit) return
+  fixture(b, 'reading', x, z, 0.128)
   b.lathe('brass', 0x89633a, x, h, z, 0.064, 0.036, [
     [0, 0],
     [0.88, 0],
@@ -108,17 +109,8 @@ function readingLight(b: Batch) {
   })
 }
 
-function posFree(b: Batch, x: number, z: number, rx: number, rz = rx) {
-  const [u, v] = offset(b.o, z, x)
-  if (Math.abs(x) + rx > b.w * 0.5 || Math.abs(z) + rz > b.d * 0.5) return false
-  return !b.lib.world.props.some(
-    (p) =>
-      Math.abs(p.y - p.size[1] * 0.5 - b.h) < 0.015 &&
-      Math.abs(u - p.x) < rx + p.size[0] * 0.5 + 0.013 &&
-      Math.abs(v - p.z) < rz + p.size[2] * 0.5 + 0.013,
-  )
-}
-function bouquet(b: Batch, x: number, y: number, z: number, r: number) {
+function bouquet(b: Batch, x: number, y: number, z: number, r: number, support = b) {
+  fixture(support, 'vase', x, z, r * 1.57)
   vase(b, x, y, z, r, 2.1 * r, 0x927c66)
   const o = y + r * 1.73
   for (let i = 0; i < 8; i++) {
@@ -150,6 +142,7 @@ export function tables(b: Batch) {
     b.cylinder(key, c, 0, h * 0.053, 0, w * 0.382, h * 0.106, w * 0.32)
     b.cylinder(key, c, 0, h * 0.516, 0, w * 0.258, h * 0.876, w * 0.18)
     b.cylinder(key, c, 0, h - t * 0.5, 0, w * 0.5, t, w * 0.5, 44)
+    stillLife(b)
     return
   }
   b.box(key, c, 0, h - 0.5 * t, 0, w, t, d, t * 0.46)
@@ -201,25 +194,32 @@ export function tables(b: Batch) {
   }
   if (o.asset === 'table.travertine') {
     rug(b)
+    // The contact prints are a flat paper cut-out, present only with a canvas.
+    const prints = b.parent.children.find((n) => n.userData.surface === 'paper')
+    if (prints) fixture(b, 'proofs', prints.position.x, prints.position.z, 0.3, 0.22, false)
     readingLight(b)
   }
-  if (b.lib.clutter < 0.19 || Math.min(w, d) < 0.48) return
+  if (b.lib.clutter < 0.19) return
+  if (Math.min(w, d) < 0.48) return stillLife(b)
   const details = detail(b.parent, o, b.lib, 7.8)
   if (o.asset === 'desk.writer') {
     if (posFree(b, 0.063, -d * 0.31, 0.31, 0.114)) {
-      details.box('plastic', ink, 0.063, h + 0.035, -d * 0.31, 0.235, 0.029, 0.21, 0.012)
-      details.box('steel', 0x6a6964, 0.063, h + 0.142, -d * 0.31, 0.055, 0.269, 0.046, 0.017)
+      fixture(b, 'monitor', 0.063, -d * 0.31, 0.235, 0.21, false)
+      details.box('plastic', ink, 0.063, h + 0.0145, -d * 0.31, 0.235, 0.029, 0.21, 0.012)
+      // The post meets the back shell, clear of the display face.
+      details.box('steel', 0x6a6964, 0.063, h + 0.142, -d * 0.31 - 0.041, 0.055, 0.269, 0.046, 0.017)
       details.box('plastic', ink, 0.063, h + 0.332, -d * 0.31, 0.61, 0.364, 0.038, 0.018)
       details.box('glass', 0x283739, 0.063, h + 0.332, -d * 0.31 + 0.02, 0.578, 0.333, 0.003)
       if (posFree(b, 0.046, 0.082, 0.19, 0.076)) {
-        details.box('plastic', 0x716b69, 0.046, h + 0.013, 0.082, 0.379, 0.021, 0.146, 0.008)
+        fixture(b, 'keyboard', 0.046, 0.082, 0.379, 0.146, false)
+        details.box('plastic', 0x716b69, 0.046, h + 0.0105, 0.082, 0.379, 0.021, 0.146, 0.008)
         for (let i = 0; i < 15; i++)
           for (let j = 0; j < 5; j++)
             details.box(
               'plastic',
               0x25231f,
               0.046 + (i - 7) * 0.024,
-              h + 0.027,
+              h + 0.024,
               0.082 + (j - 2) * 0.027,
               0.021,
               0.006,
@@ -230,6 +230,7 @@ export function tables(b: Batch) {
   } else if (island) {
     const fruit = -w * 0.269
     if (posFree(b, fruit, 0, 0.154)) {
+      fixture(b, 'fruit', fruit, 0, 0.21)
       details.lathe('ceramic', 0x425855, fruit, h, 0, 0.154, 0.082, plate)
       details.lathe('ceramic', 0xd5a363, fruit, h + 0.077, 0, 0.155, 0.005, [
         [1, 0],
@@ -282,6 +283,7 @@ export function tables(b: Batch) {
     const board = -0.067,
       z = 0.217
     if (w >= 1.65 && b.lib.clutter > 0.5 && posFree(b, board, z, 0.196, 0.135)) {
+      fixture(b, 'board', board, z, 0.348, 0.189, false)
       b.box('walnut', 0x945b32, board, h + 0.01, z, 0.348, 0.02, 0.189, 0.009, 0, -0.201)
       for (const sign of [-1, 1]) {
         const shift = sign * 0.129
@@ -334,9 +336,10 @@ export function tables(b: Batch) {
       }
     }
   } else if (posFree(b, 0.037, -d * 0.209, 0.101)) {
-    bouquet(details, 0.037, h, -d * 0.209, 0.077)
+    bouquet(details, 0.037, h, -d * 0.209, 0.077, b)
   }
   details.build()
+  stillLife(b)
 }
 
 export function cabinet(b: Batch) {
@@ -395,6 +398,7 @@ export function cabinet(b: Batch) {
     if (row.progress < 0.05) contents.parent.visible = false
   })
   if (b.lib.clutter > 0.48 && posFree(b, -w * 0.239, 0, 0.136) && w > 0.7) bouquet(b, -w * 0.239, h, 0, 0.094)
+  stillLife(b)
 }
 
 export function books(b: Batch) {
@@ -590,6 +594,7 @@ export function cabinetry(b: Batch) {
         b.cylinder('plastic', ink, u * 0.151, h + 0.021, v * 0.101, 0.091, 0.003)
       }
   }
+  if (bath) stillLife(b)
   const off = wallOffset(b.lib, o),
     ceiling = b.lib.world.plan.height
   if (!off || ceiling - h < 1.097) return

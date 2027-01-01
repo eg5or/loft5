@@ -266,6 +266,8 @@ export function curtains(scene: T.Scene, lib: Library) {
       color: 0xf2e5cf,
       vertexColors: true,
       transparent: true,
+      // Each panel is one open sheet, without a solid interior to sort.
+      forceSinglePass: true,
       opacity: 0.76,
       side: T.DoubleSide,
       roughness: 0.98,

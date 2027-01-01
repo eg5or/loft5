@@ -547,7 +547,7 @@ export function mount(container: HTMLElement, input: unknown, options: MountOpti
     sync()
     pose(dt)
     animate(dt, camera)
-    systems.step(dt, camera, config.muted)
+    systems.step(dt, camera, config.muted, config.volume)
     effects.update(dt, config)
     effects.render(options.portals===false?undefined:portal)
     systems.afterRender(canvas)

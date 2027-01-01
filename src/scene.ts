@@ -6,7 +6,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { inside, wall, wallsFor, type Opening } from './layout.js'
 import { steps } from './furniture.js'
-import { makeProp } from './models.js'
+import { makeProp, propAtlas } from './models.js'
 import type { World } from './world.js'
 import type { Target } from './types.js'
 
@@ -491,8 +491,9 @@ export function buildScene(world: World) {
     } else box(group, 0, h / 2, 0, w, h, d, color, 0.012)
   }
   const props = new Map<string, T.Group>()
+  const atlas = world.props.some((p) => p.kind !== 'crate' && p.kind !== 'box') ? propAtlas() : undefined
   for (const p of world.props) {
-    const group = makeProp(p)
+    const group = makeProp(p, atlas)
     props.set(p.id, group)
     scene.add(group)
     updates.push(() => {

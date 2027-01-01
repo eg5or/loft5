@@ -564,7 +564,13 @@ export function candle(root: T.Group, p: Loose, t: Thing) {
   )
   flame.add(halo)
   halo.scale.setScalar(1.94)
-  root.add(flame)
+  // The emitter follows the wick, even in the observer's hand. Keep it
+  // outside the stretched flame mesh so it stays in physical metres.
+  const light = new T.PointLight(0xffa455, 0, 0.78, 2)
+  light.position.y = h * 0.55
+  light.name = 'loft5/wick'
+  light.userData.loftCandle = true
+  root.add(flame, light)
   const wax = new T.Mesh(
     new T.CircleGeometry(r * 0.855, 30),
     new T.MeshBasicMaterial({ color: '#ffbc62', transparent: true, opacity: 0.58, depthWrite: false }),
@@ -574,6 +580,9 @@ export function candle(root: T.Group, p: Loose, t: Thing) {
   root.add(wax)
   return (time: number) => {
     flame.visible = wax.visible = t.lit && t.wax > 0
+    light.intensity = flame.visible
+      ? 0.046 * (1 + 0.052 * Math.sin(time * 28) + 0.031 * Math.sin(time * 43))
+      : 0
     if (!flame.visible) return
     flame.scale.set(
       r * 0.146,

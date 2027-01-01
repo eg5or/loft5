@@ -72,7 +72,8 @@ export function createEffects(
     zone = node.userData.zone ?? zone
     surface = node.userData.surface ?? surface
     item = node.userData.furniture ?? item
-    if (node instanceof T.PointLight && item) zones.lights.push({ lamp: node, distance: 0 })
+    if (node instanceof T.PointLight && (item || node.userData.loftCandle))
+      zones.lights.push({ lamp: node, distance: 0 })
     if (node instanceof T.PointLight && node.userData.loftDay)
       dayLights.push({ lamp: node, intensity: node.intensity })
     if (node instanceof T.HemisphereLight) hemispheres.push(node)
@@ -130,7 +131,7 @@ export function createEffects(
     zones.update(camera.position, light.direction, settings)
     sunlight?.update(camera.position)
     dust?.update(camera.position, settings.volume, settings.quality)
-    contacts?.update(switches.loftContacts.value)
+    contacts?.update(switches.loftContacts.value, light)
     for (const { lamp, intensity } of dayLights) lamp.intensity = intensity * (0.065 + light.light * 0.435)
     for (const sun of suns) {
       const pos = sun.target.position

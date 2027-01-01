@@ -2,29 +2,35 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Prop } from './types.js'
+import { imprint, propAtlas, type Print } from './prop-detail.js'
+export { propAtlas }
 
 // A camera can have dozens of fixed parts but moves as one rigid body.
 // Bake their local transforms and pigment, retaining separate BRDFs for
 // satin surfaces and polished details. Device screens are mounted afterwards.
-function bindParts(group: T.Group) {
+function bindParts(group: T.Group, atlas?: T.Texture) {
   const finishes = new Map<number, T.BufferGeometry[]>()
   for (const piece of group.children as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[]) {
     const { geometry, material } = piece
     const { color, metalness } = material
     piece.updateMatrix()
-    const part = geometry.index ? geometry.toNonIndexed() : geometry
+    // Retain shared vertices on turned parts. Printed bevels include UV
+    // seams and keep the original face order for the label projections.
+    const part = geometry
+    if (!part.index) part.setIndex(Array.from({ length: part.attributes.position.count }, (_, i) => i))
+    if (atlas && !material.map) part.attributes.uv.array.fill(0)
     part.applyMatrix4(piece.matrix)
     const rgb = new Float32Array(part.attributes.position.count * 3)
     for (let i = 0; i < rgb.length; i += 3) color.toArray(rgb, i)
     part.setAttribute('color', new T.BufferAttribute(rgb, 3))
     if (!finishes.has(metalness)) finishes.set(metalness, [])
     finishes.get(metalness)!.push(part)
-    if (part !== geometry) geometry.dispose()
     material.dispose()
   }
   group.clear()
   for (const [metalness, parts] of finishes) {
     const material = new T.MeshStandardMaterial({
+      map: atlas ?? null,
       vertexColors: true,
       metalness,
       roughness: metalness ? 0.28 : 0.61,
@@ -35,7 +41,7 @@ function bindParts(group: T.Group) {
 }
 
 /** One local frame for the grip solver, the collider and the rendered prop. */
-export function makeProp(spec: Prop) {
+export function makeProp(spec: Prop, atlas?: T.Texture) {
   const g = new T.Group()
   g.userData.loftId = spec.id
   const [w, h, d] = spec.size
@@ -44,6 +50,11 @@ export function makeProp(spec: Prop) {
     glass = '#254761',
     ink = '#262728',
     paper = '#e9d8b8'
+  function print(mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>, name: Print, radius?: number) {
+    if (!atlas) return
+    imprint(mesh.geometry, name, radius)
+    mesh.material.map = atlas
+  }
   function add(geo: T.BufferGeometry, x: number, y: number, z: number, color: string, shiny = false) {
     const m = new T.Mesh(
       geo,
@@ -109,9 +120,18 @@ export function makeProp(spec: Prop) {
       [-0.17, 0.504, 0.372, paper],
       [-0.27, 0.506, 0.052, '#743821'],
       [-0.02, 0.505, 0.01, metal],
-    ] as const)
-      cylinder(0, y * h, 0, w * r, len * h, c).scale.z = d / w
-    cylinder(0, -h * 0.126, d * 0.502, w * 0.202, 0.0015, metal, true)
+    ] as const) {
+      const band = cylinder(0, y * h, 0, w * r, len * h, c)
+      band.scale.z = d / w
+      if (c === paper) {
+        band.material.roughness = 0.71
+        band.material.metalness = 0
+        // Put the joint at the side of the bottle, clear of the seal.
+        band.geometry.rotateY(Math.PI / 2)
+        print(band, 'label')
+      } else if (y > 0) print(band, 'knurl')
+    }
+    print(cylinder(0, -h * 0.126, d * 0.502, w * 0.202, 0.0015, metal, true), 'seal')
   } else if (spec.kind === 'mug') {
     const c = spec.color ?? '#b05933',
       cx = -w * 0.14
@@ -136,9 +156,13 @@ export function makeProp(spec: Prop) {
       c,
     )
     bowl.scale.x = (w * 0.72) / d
+    bowl.material.roughness = 0.25
+    print(bowl, 'glaze')
     const handle = add(new T.TorusGeometry(1, 0.245, 10, 30, Math.PI), w * 0.2, 0, 0, c)
     handle.scale.set(w * 0.236, h * 0.282, 0.026)
     handle.rotation.z = -Math.PI / 2
+    handle.material.roughness = 0.28
+    print(handle, 'handle')
     cylinder(cx, h * 0.32, 0, d * 0.423, h * 0.025, '#3f2112').scale.x = (w * 0.72) / d
     // Fired rim and a foot ring. Keep the disk at index 2 for the liquid solver.
     for (const [y, radius, color] of [
@@ -151,10 +175,11 @@ export function makeProp(spec: Prop) {
     }
   } else if (spec.kind === 'book') {
     const c = spec.color ?? '#225058'
-    box(0, 0, 0, w * 0.966, h * 0.82, d * 0.966, paper)
-    for (const s of [-1, 1]) box(0, s * h * 0.455, 0, w, h * 0.09, d, c)
-    box(-w * 0.474, 0, 0, w * 0.052, h, d, c)
-    for (const z of [-0.35, -0.27, 0.31])
+    print(box(0, 0, 0, w * 0.966, h * 0.82, d * 0.966, paper), 'leaves')
+    box(0, -h * 0.455, 0, w, h * 0.09, d, c)
+    print(box(0, h * 0.455, 0, w, h * 0.09, d, c), 'cover')
+    print(box(-w * 0.474, 0, 0, w * 0.052, h, d, c), 'spine')
+    for (const z of [-0.36, -0.216, 0.28])
       box(0.02 * w, h * 0.5, z * d, w * (z < -0.3 ? 0.64 : 0.42), 0.001, d * 0.013, metal)
     add(new T.TorusGeometry(w * 0.18, 0.0012, 6, 40), 0, h * 0.5, 0, metal, true).rotation.x = Math.PI * 0.5
     // Debossed frame, orbit marks and a contrasting binding tape.
@@ -170,26 +195,26 @@ export function makeProp(spec: Prop) {
     for (const y of [-0.29, -0.19, 0.25, 0.32])
       box(0.012 * w, y * h, 0.483 * d, 0.934 * w, 0.014 * h, 0.002 * d, '#af885a', 0)
     box(-0.411 * w, h * 0.5, 0, 0.009 * w, 0.00046, d, '#342824', 0)
-    bindParts(g)
+    bindParts(g, atlas)
   } else if (spec.kind === 'camera') {
     // The top plate steps down around the finder. Keep the LCD under
     // cameraScreen() and centre the lens within the existing grip envelope.
     const shell = spec.color ?? ink,
       r = Math.min(w * 0.249, h * 0.388)
-    box(0, -0.093 * h, 0.249 * d, w, 0.79 * h, 0.49 * d, shell, 0.008)
+    print(box(0, -0.093 * h, 0.249 * d, w, 0.79 * h, 0.49 * d, shell, 0.008), 'leather')
     box(0, -0.469 * h, 0.249 * d, 0.99 * w, 0.062 * h, 0.49 * d, alloy, 0.0025)
-    box(0.391 * w, -0.08 * h, 0.092 * d, 0.215 * w, 0.73 * h, 0.32 * d, ink, 0.012)
+    print(box(0.391 * w, -0.08 * h, 0.092 * d, 0.215 * w, 0.73 * h, 0.32 * d, ink, 0.012), 'leather')
     box(0, 0.29 * h, 0.248 * d, 0.992 * w, 0.139 * h, 0.49 * d, alloy, 0.004)
-    box(0, 0.317 * h, 0.252 * d, 0.34 * w, 0.316 * h, 0.446 * d, ink, 0.006)
+    print(box(0, 0.317 * h, 0.252 * d, 0.34 * w, 0.316 * h, 0.446 * d, ink, 0.006), 'plate')
     box(0, 0.46 * h, 0.25 * d, 0.3 * w, 0.063 * h, 0.38 * d, alloy)
     box(0, 0.48 * h, 0.253 * d, 0.127 * w, 0.04 * h, 0.2 * d, ink)
     box(0, 0.317 * h, 0.469 * d, 0.231 * w, 0.217 * h, 0.078 * d, '#141311', 0.004)
     box(0, 0.321 * h, 0.507 * d, 0.163 * w, 0.145 * h, 0.022 * d, glass, 0.001)
     for (const sign of [-1, 1]) {
       const x = sign * 0.334 * w
-      cylinder(x, h * 0.385, d * 0.249, w * 0.083, h * 0.089, ink)
+      print(cylinder(x, h * 0.385, d * 0.249, w * 0.083, h * 0.089, ink), 'knurl')
       cylinder(x, h * 0.426, d * 0.249, w * 0.081, h * 0.018, alloy)
-      cylinder(x, h * 0.438, d * 0.249, w * 0.062, h * 0.01, ink)
+      print(cylinder(x, h * 0.438, d * 0.249, w * 0.062, h * 0.01, ink), sign > 0 ? 'shutter' : 'aperture')
       for (let i = 0; i < 16; i++) {
         const a = (i * Math.PI) / 8
         const stripe = box(
@@ -220,8 +245,12 @@ export function makeProp(spec: Prop) {
       [0.388, 0.412, 0.95, metal],
       [0.412, 0.478, 0.988, '#34302b'],
       [0.478, 0.492, 0.98, ink],
-    ] as const)
-      cylinder(0, cy, -d * (start + end) * 0.5, r * rad, d * (end - start), color, true)
+    ] as const) {
+      const ring = cylinder(0, cy, -d * (start + end) * 0.5, r * rad, d * (end - start), color, true)
+      if (start === 0.12) print(ring, 'scale')
+      if (start === 0.412) print(ring, 'knurl')
+      if (start === 0.478) print(ring, 'lens', 0.98 * r)
+    }
     for (let i = 0; i < 48; i++) {
       const a = (i * Math.PI) / 24
       const rib = box(
@@ -236,12 +265,15 @@ export function makeProp(spec: Prop) {
       )
       rib.rotation.z = -a
     }
-    cylinder(0, cy, -0.493 * d, 0.813 * r, 0.005 * d, '#14212a', true)
-    cylinder(0, cy, -0.496 * d, 0.683 * r, 0.003 * d, glass, true)
-    cylinder(0, cy, -0.498 * d, 0.461 * r, 0.002 * d, '#10202a', true)
-    cylinder(0, cy, -0.4995 * d, 0.245 * r, 0.001 * d, '#090d13', true)
-    for (let j = 0; j < 3; j++)
-      cylinder(
+    for (const [z, rad, depth, color] of [
+      [0.493, 0.813, 0.005, '#14212a'],
+      [0.496, 0.683, 0.003, glass],
+      [0.498, 0.461, 0.002, '#10202a'],
+      [0.4995, 0.245, 0.001, '#090d13'],
+    ] as const)
+      print(cylinder(0, cy, -z * d, rad * r, depth * d, color, true), 'lens', 0.98 * r)
+    for (let j = 0; j < 3; j++) {
+      const key = cylinder(
         0.397 * w,
         (0.111 - 0.181 * j) * h,
         0.498 * d,
@@ -250,9 +282,11 @@ export function makeProp(spec: Prop) {
         j === 1 ? alloy : ink,
         true,
       )
-    cylinder(0.397 * w, -0.07 * h, 0.511 * d, 0.029 * w, 0.011 * d, ink, true)
+      if (j !== 1) print(key, j ? 'menu' : 'play')
+    }
+    print(cylinder(0.397 * w, -0.07 * h, 0.511 * d, 0.029 * w, 0.011 * d, ink, true), 'select')
     cylinder(-0.391 * w, -0.015 * h, 0.497 * d, 0.017 * w, 0.019 * d, '#ae2916', true)
-    bindParts(g)
+    bindParts(g, atlas)
   } else {
     box(0, 0, 0, w * 0.971, h * 0.961, d * 0.969, spec.color ?? '#93643c', 0.007)
     for (const i of [-1, 1]) {
@@ -267,6 +301,15 @@ export function makeProp(spec: Prop) {
     const m = mesh.material
     m.customProgramCacheKey = () => 'loft5/portable'
     m.onBeforeCompile = (shader) => {
+      // Atlas alpha describes ink coverage, independent of material opacity.
+      // Composite after vertex tint so light lettering survives on dark cloth.
+      if (m.map)
+        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '').replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+             vec4 ink = texture2D(map, vMapUv);
+             diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb, ink.a);`,
+        )
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <aomap_fragment>',
         `

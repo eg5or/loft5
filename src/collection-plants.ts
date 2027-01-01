@@ -260,7 +260,9 @@ export function leafy(b: Batch) {
         tint.g * lit * (stripe ? 1.69 : 1 + goldEdge * 0.24),
         tint.b * lit,
       )
-      uv.setXY(j, u * 0.5 + 0.5, v)
+      // The integer UV offset tags actual blades inside the shared stem
+      // batch without a new attribute, material or draw.
+      uv.setXY(j, 2.5 + u * 0.5, v)
     }
     geom.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
     geom.computeVertexNormals()

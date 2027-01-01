@@ -21,7 +21,7 @@ const direct = T.ShaderChunk.lights_fragment_begin
 
 const common = `
   varying vec3 loftPoint, loftOffset;
-  uniform sampler2D loftField, loftDetail, loftMirror;
+  uniform sampler2D loftField, loftDetail, loftMirror, loftPatina;
   uniform vec3 loftSun, loftSky, loftTint, loftReturn;
   uniform vec4 loftRoom, loftFinish, loftWindow, loftInward, loftWear;
   uniform mat4 loftProjection;
@@ -98,17 +98,23 @@ const relief = `
     }
     vec3 local = loftFinish.w > .5 ? loftPoint : loftOffset;
     vec2 uv = vec2(dot(local,horizontal),dot(local,vertical)) / loftFinish.x;
+    bool blade = loftFinish.w == -1. && loftOffset.x >= 2.;
+    if (loftFinish.w == -1.) uv = blade ? loftOffset.xz-vec2(2.,0.) : loftOffset.xy*0.52;
     vec4 detail = texture2D(loftDetail,uv);
-    diffuseColor.rgb *= detail.r * 1.2;
-    roughnessFactor = clamp(detail.g + loftWear.y, .04, 1.);
-    if (loftWear.x > .0) {
-      // A tiny local scratch field and a partial cup ring. Fixed to the object in metres.
-      vec2 grain = vec2(dot(local,horizontal),dot(local,vertical));
-      float scratches = smoothstep(.91,1.,sin(grain.y*420. + grain.x*72.)) * smoothstep(.69,.86,detail.g+.23*detail.b);
-      float stain = loftWear.z * smoothstep(.75,.95,abs(loftN.y)) * (1.-smoothstep(.001,.004,abs(length(grain-vec2(.17,.08))-.037))) * smoothstep(.25,.68,detail.a);
-      diffuseColor.rgb *= 1. - loftWear.x * (.27*stain + .13*scratches);
-      roughnessFactor = min(1., roughnessFactor + loftWear.x*(.12*scratches+.22*stain));
-    }
+    // A second, non-aligned physical period breaks up repeats. Grain follows
+    // the same axes as the relief. The mask is shared by all material families.
+    vec2 metres = blade ? vec2(loftOffset.y,loftOffset.z) : uv * loftFinish.x;
+    vec4 rubbed = texture2D(loftPatina, metres * vec2(.581,.627) + (blade ? .0 : .13*dot(local,n)));
+    float timber = loftWear.z;
+    float clouds = rubbed.r-.5;
+    float fibre = (rubbed.g-.5) * timber;
+    float wear = loftWear.x;
+    float edge = 1.-max(max(n.x,n.y),n.z);
+    float polish = (rubbed.b-.5) * (.135+.27*wear) - edge*wear*.34;
+    float scars = rubbed.a * (.13*timber + wear*.86);
+    diffuseColor.rgb *= detail.r * 1.2 * (1. + clouds*.19 + fibre*.26 + scars*.28);
+    diffuseColor.rgb *= vec3(1.+.041*clouds,1.,1.-.068*clouds);
+    roughnessFactor = clamp(detail.g + loftWear.y + polish + scars*.23,.04,1.);
     metalnessFactor = max(metalnessFactor,loftFinish.z);
     vec2 slope = (detail.ba * 2. - 1.) * loftFinish.y;
     normal = normalize(normal + mat3(viewMatrix) * (slope.x * horizontal + slope.y * vertical));
@@ -156,8 +162,13 @@ const indirect = `
       float blur = .019 + roughnessFactor*roughnessFactor * (1.3*reach+.28);
       float pane = smoothstep(-blur,blur,min(box.x,box.y)) * smoothstep(.0,.18,cosine)
         * (1.-smoothstep(.24,.71,roughnessFactor)) * step(.0,reach);
+      // The glossiest objects resolve the vertical glazing bars.
+      float cellWidth = 2.*loftWindow.w/max(1.,floor(2.*loftWindow.w/.90+.5));
+      float u = error.x/max(.03,cosine)+loftWindow.w;
+      float bar = abs(fract(u/cellWidth+.5)-.5)*cellWidth;
+      pane *= 1.-.82*(1.-smoothstep(.0,.034+blur,bar))*(1.-smoothstep(.03,.24,blur));
       vec3 f = mix(material.specularColor,vec3(.82),edgeLight*edgeLight);
-      reflectedLight.indirectSpecular += f * daylight * (2.4 * pane * field.a);
+      reflectedLight.indirectSpecular += f * daylight * (3.15 * pane * field.a);
     }
   }
   if (loftReflection && loftFinish.w > .5 && loftN.y > .72 && cameraPosition.y > 0.) {
@@ -165,7 +176,10 @@ const indirect = `
     vec2 mirrorUV = projected.xy / max(.001,projected.w) * .5 + .5;
     float gloss = 1. - roughnessFactor;
     float lod = .19 + 6. * roughnessFactor * roughnessFactor;
-    vec3 reflection = textureLod(loftMirror,mirrorUV,lod).rgb;
+    // Perturb the reflected image with the actual board slope. Bound
+    // displacement in UV space for stable motion at grazing angles.
+    vec2 ripple = (normal - mat3(viewMatrix)*loftN).xy * (.018*gloss);
+    vec3 reflection = textureLod(loftMirror,mirrorUV+ripple,lod).rgb;
     float fresnel = .063 + .36 * pow(1. - clamp(dot(geometryViewDir,normal),0.,1.),4.);
     vec2 inset=min(mirrorUV,1.-mirrorUV);
     fresnel *= smoothstep(.0,.027,min(inset.x,inset.y))*smoothstep(.0,.045,projected.w)*mix(.7,1.,field.a);
@@ -212,14 +226,14 @@ export function prepareSurface(
   const wear = new T.Vector4(
     spec?.wear ?? 0,
     spec ? spec.roughness - finishes[kind][1] : 0,
-    kind === 'wood' ? 1 : 0,
+    kind === 'wood' || kind === 'floor' ? 1 : 0,
     material.userData.grainHeight ?? 0,
   )
   material.customProgramCacheKey = () => 'loft5/surface'
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms, { loftFinish: { value: finish }, loftWear: { value: wear } })
     shader.vertexShader =
-      'varying vec3 loftPoint, loftOffset;\n' +
+      'varying vec3 loftPoint, loftOffset; uniform vec4 loftFinish;\n' +
       shader.vertexShader.replace(
         '#include <project_vertex>',
         `
@@ -230,6 +244,7 @@ export function prepareSurface(
         #endif
         loftOffset = mat3(itemMatrix) * transformed;
         loftPoint = loftOffset + itemMatrix[3].xyz;
+        if(loftFinish.w == -1.) loftOffset = vec3(uv.x,loftOffset.y,uv.y);
       `,
       )
     shader.fragmentShader =

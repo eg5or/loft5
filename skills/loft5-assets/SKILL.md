@@ -10,3 +10,5 @@ For a custom GLB, check rights, bounding box, scale, texture sizes and normals. 
 Use `catalog sofa`, `catalog kitchen` or `catalog plant` to get a model's asset, type and nominal size. Copy these fields to `objects` with a unique id and at. Match proportions in docs/collection.md. Separate visual clutter from props that must respond to a pickup.
 
 Use assets prop.camera or assets appliance for behaviour and size. Instantiate a new item with instantiate(asset, id, [x,z]). Keep external model rights, variants and paths in a separate local manifest checked with library MANIFEST.json. The index never imports or redistributes private resources.
+
+For book, camera, mug and bottle artwork, use the shared ink sheet in src/prop-detail.ts. Preserve UV seams, the clear atlas gutter, the original grip frame and the bottle cap and mug interior child indices. When adding static furniture details, prefer a material batch with a bounded viewing distance. Register a local support footprint for the contact pass if the detail rests on a surface. Verify packing and visibility in tests/still-life.test.mjs and tests/prop-detail.test.mjs.

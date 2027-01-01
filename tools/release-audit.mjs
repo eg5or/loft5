@@ -26,7 +26,7 @@ const modules = [
   'devices devicesExtensions devicesFluid devicesKitchen devicesMedia devicesPrinter devicesSpill devicesState edit-props edit',
   'effects-bake effects-contact effects-post effects-surface effects-weather effects-zones effects fingers finishes furnish',
   'furniture garment grip index interiorTwin layout models motion pack-finishes performance physics portable portals runtime',
-  'scene steps storage twin twinSandbox twinState types utilities validate world',
+  'prop-detail scene steam steps still-life storage twin twinSandbox twinState types utilities validate world',
 ].join(' ')
 include(modules, 'dist/', '.js')
 include(modules, 'dist/', '.d.ts')

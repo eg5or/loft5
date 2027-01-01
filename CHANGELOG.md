@@ -1,5 +1,13 @@
 # LOFT5
 
+## 1.0.4 · Still life
+
+- Catalogue furniture can dress itself with stationery, glasses, film and kitchen items. Seed, available space and clutter control the selection. These accents share a draw per nearby surface. Use props for items a visitor should pick up.
+- The surface shader combines metre-scale finishes with a shared patina mask. Individual boards, leather pores, marble veins, leaf ribs, seams and soft cushions have distinct structure.
+- Loose objects and tabletop details share one contact pass. Hot drinks give off steam that follows the liquid. A candle illuminates nearby surfaces within the existing local light budget.
+- Printed details share one atlas. Furniture bevels reuse indexed vertices. Curtain panels render both sides in one pass. See [measurements](docs/bench.md).
+- Updated eight agent guides. The test suite now loads and walks the complete example plans in the skills. No new dependencies, plan migrations or save changes.
+
 ## 1.0.3 · Blue hour
 
 - Residence 01 opens at dusk. Use the time slider to see daylight on the wood grain or switch to rain after dark. The reading light and the floor lamp share a switch.

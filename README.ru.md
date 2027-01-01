@@ -1,10 +1,10 @@
 # LOFT5
 
-[English](README.md)　·　**[Войти в квартиру](https://eg5or.github.io/loft5/LOFT5.html)**　·　[Открыть Studio](https://eg5or.github.io/loft5/Studio.html)　·　[Скачать ZIP](https://github.com/eg5or/loft5/releases/download/v1.0.3/LOFT5-offline-1.0.3.zip)
+[English](README.md)　·　**[Войти в квартиру](https://eg5or.github.io/loft5/LOFT5.html)**　·　[Открыть Studio](https://eg5or.github.io/loft5/Studio.html)　·　[Скачать ZIP](https://github.com/eg5or/loft5/releases/download/v1.0.4/LOFT5-offline-1.0.4.zip)
 
 Из плана в JSON получается 3D-пространство, по которому можно пройти от первого лица. Один и тот же план задаёт стены, проёмы, коллизии и предметы. Готовую прогулку можно отправить одним HTML-файлом.
 
-[![Гостиная Residence 01 в сумерках](https://raw.githubusercontent.com/eg5or/loft5/v1.0.3/site/media/cover.jpg)](https://eg5or.github.io/loft5/)
+[![Гостиная Residence 01 в сумерках](https://raw.githubusercontent.com/eg5or/loft5/v1.0.4/site/media/cover.jpg)](https://eg5or.github.io/loft5/)
 
 **Попробуй за минуту.** Подойди к журнальному столу на WASD. Наведи точку на фотоаппарат, нажми **E**, затем **F**. Включи телевизор, чтобы увидеть снимок. На телефоне двигайся левым стиком и поворачивайся свайпом.
 
@@ -15,7 +15,7 @@
 | Подняться на антресоль и вернуться на лифте | [Второй свет](https://eg5or.github.io/loft5/Architecture.html) |
 | Испытать сценарии света на виртуальных устройствах | [Twin](https://eg5or.github.io/loft5/Twin.html) |
 
-Для прогулки нужен WebGL 2. Чтобы работать без сети, распакуй ZIP и открой **LOFT5.html**. Для разработки нужны Node.js 22.12+ и [исходники](https://github.com/eg5or/loft5) либо [архив пакета](https://github.com/eg5or/loft5/releases/download/v1.0.3/loft5-1.0.3.tgz). В комплекте CLI, MCP-сервер и [17 руководств для агентов](skills/loft5/SKILL.md).
+Для прогулки нужен WebGL 2. Чтобы работать без сети, распакуй ZIP и открой **LOFT5.html**. Для разработки нужны Node.js 22.12+ и [исходники](https://github.com/eg5or/loft5) либо [архив пакета](https://github.com/eg5or/loft5/releases/download/v1.0.4/loft5-1.0.4.tgz). В комплекте CLI, MCP-сервер и [17 руководств для агентов](skills/loft5/SKILL.md).
 
 [Установка и обновление](docs/release-1.md) · [Инженерный вид](docs/utilities.md) · [Сравнение агентов](docs/trial.md) · [Условия](LICENSE) · [Сторонние компоненты](THIRD_PARTY.md)
 

@@ -287,6 +287,10 @@ export function liquid(profile: number[][], env?: T.Texture) {
     step,
     section,
     normal: localUp,
+    // Intersection of the current free surface with the upright vessel axis.
+    get axisLevel() {
+      return plane.y > 0 ? plane.z / plane.y : 0
+    },
     get fraction() {
       return amount
     },

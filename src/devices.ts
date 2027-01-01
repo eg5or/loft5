@@ -248,7 +248,7 @@ export function devices(
     emit({ type: 'use', id: p.id })
     return true
   }
-  function step(dt: number, camera: T.Camera, muted: boolean) {
+  function step(dt: number, camera: T.Camera, muted: boolean, volume = true) {
     dt = Number.isFinite(dt) ? Math.min(0.1, Math.max(0, dt)) : 0
     time += dt
     audio.mute(muted)
@@ -272,7 +272,7 @@ export function devices(
                     : text('Включить', 'Power')),
         )
     }
-    fluid?.update(dt)
+    fluid?.update(dt, camera, volume)
     for (const update of updates) update(dt, time, camera)
     for (const ext of extensions) ext.step?.(dt, camera)
     if (pending && !prepared) {

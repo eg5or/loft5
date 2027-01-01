@@ -32,3 +32,7 @@ Run `validate scene.json` then `inspect scene.json`. Request only the relevant r
 Resolve diagnostics and use `build scene.json walk.html` with a fresh filename. Preview binds to loopback. Keep photos, plans and reports private. CLI HTML includes metadata. Studio HTML removes custom IDs and book text but retains the layout and dimensions. Do not send space data to external tools unless authorised. Report measured results, remaining guesses and platform limits.
 
 Use the 1.x exports and CLI in the installed engine. See docs/release-1.md for upgrade and acceptance. Use a separate measured utility file with source and uncertainty. Studio device bindings are private read-only files. Never infer a home from a nearby project or connect to live devices merely to preview a scene.
+
+For furnished close-ups, start with the photorealism guide's runnable plan. Use interior for surface dressing, materials for grain and wear, interactions for movable props and lighting for contact shadows and steam.
+
+When changing LOFT5 itself, review the affected topic skills every time. Update changed behaviour, defaults, examples and limits in the same patch. After building, run `node --test tests/skills.test.mjs` in the checkout. Verify installed guidance separately, preserving local additions. Report the skills checked or updated with the result.

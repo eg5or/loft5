@@ -1,4 +1,4 @@
-# LOFT5 1.0.3 third-party notices
+# LOFT5 1.0.4 third-party notices
 
 See [LICENSE](LICENSE) for terms covering the original LOFT5 code, examples and procedural assets. Third-party components retain their own licenses. This inventory covers the npm archive built from the release checkout.
 
